@@ -99,6 +99,10 @@ struct MaestroDBGridView: View {
                 .foregroundStyle(theme.chatText.opacity(0.35))
                 .frame(width: 40, alignment: .center)
                 .contextMenu {
+                    Button("Open Profile") {
+                        viewModel.openProfile(rowID: row.id)
+                    }
+                    Divider()
                     Button("Delete row", role: .destructive) {
                         Task { await viewModel.deleteRow(row.id) }
                     }

@@ -49,8 +49,12 @@ final class MaestroDBViewModel {
         didSet { Task { await loadRows() } }
     }
 
-    /// View mode: grid or the shared Kanban board.
-    enum ViewMode: String { case grid, board }
+    /// The record whose LinkedIn-style profile is open. Shared with the
+    /// profile pane so a grid row's "Open Profile" action can select it.
+    var profileTarget: MaestroDBProfileTarget?
+
+    /// View mode: grid, shared Kanban board, or record profiles.
+    enum ViewMode: String { case grid, board, profile }
     var viewMode: ViewMode = .grid
 
     var errorMessage: String?
@@ -161,6 +165,29 @@ final class MaestroDBViewModel {
         selectedBaseID = nil
         selectedTableID = nil
         Task { await loadAll() }
+    }
+
+    // MARK: - Profiles
+
+    /// Open a row from the grid in the profile pane.
+    func openProfile(rowID: String) {
+        guard let tableID = selectedTableID else { return }
+        profileTarget = MaestroDBProfileTarget(tableID: tableID, rowID: rowID)
+        viewMode = .profile
+    }
+
+    /// Install the synthetic "Political Watch" starter base. Idempotent:
+    /// re-running selects the existing base instead of duplicating it.
+    func installPoliticalWatchStarter() async {
+        do {
+            let base = try MaestroDBStarterTemplates.installPoliticalWatch(database)
+            noticeMessage = "\(MaestroDBStarterTemplates.politicalWatchName) base ready"
+            errorMessage = nil
+            selectedBaseID = base.id
+            await loadAll()
+        } catch {
+            errorMessage = "Could not install starter base: \(error.localizedDescription)"
+        }
     }
 
     // MARK: - Header sort cycling

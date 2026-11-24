@@ -78,6 +78,10 @@ struct MaestroDBView: View {
                     Button("New Table…") { newName = ""; isCreatingTable = true }
                         .disabled(viewModel.selectedBaseID == nil)
                     Divider()
+                    Button("Install Political Watch Starter") {
+                        Task { await viewModel.installPoliticalWatchStarter() }
+                    }
+                    Divider()
                     Button(viewModel.isDemoMode ? "Leave Demo Data" : "Load Demo Data") {
                         viewModel.toggleDemoMode()
                     }
@@ -177,6 +181,7 @@ struct MaestroDBView: View {
             Picker("View", selection: $viewModel.viewMode) {
                 Label("Grid", systemImage: "tablecells").tag(MaestroDBViewModel.ViewMode.grid)
                 Label("Board", systemImage: "rectangle.split.3x1").tag(MaestroDBViewModel.ViewMode.board)
+                Label("Profile", systemImage: "person.text.rectangle").tag(MaestroDBViewModel.ViewMode.profile)
             }
             .pickerStyle(.segmented)
             .fixedSize()
@@ -255,6 +260,8 @@ struct MaestroDBView: View {
                 MaestroDBGridView(viewModel: viewModel)
             case .board:
                 MaestroDBBoardView(viewModel: viewModel)
+            case .profile:
+                MaestroDBProfileView(viewModel: viewModel)
             }
         }
     }
