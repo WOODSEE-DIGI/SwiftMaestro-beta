@@ -2215,6 +2215,7 @@ final class AgentExecutor: Sendable {
         "nexfil_lookup", "marple_lookup", "prot1ntelligence_lookup",
         "slash_lookup", "torbot_lookup", "crosslinked_lookup", "sublist3r_lookup",
         "sherlock_lookup", "holehe_lookup", "pymeta_lookup",
+        "entity_harvest",
         // Messaging: agent_id identifies the sender / the inbox owner.
         "send_agent_message", "read_agent_messages",
         // Bus: agent_id identifies the publisher/subscriber/replier.

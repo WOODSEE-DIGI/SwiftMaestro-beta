@@ -371,6 +371,11 @@ enum ToolCategory: String, CaseIterable, Identifiable, Codable, Hashable {
                 "nexfil_lookup", "marple_lookup", "prot1ntelligence_lookup",
                 "slash_lookup", "torbot_lookup", "crosslinked_lookup", "sublist3r_lookup",
                 "sherlock_lookup", "holehe_lookup", "pymeta_lookup",
+                "entity_harvest",
+                "ckan_search", "ckan_records", "ckan_import_maestrodb",
+                "au_members", "au_divisions", "aec_elected",
+                "tvfy_division_votes", "au_import_members",
+                "lobbyist_search", "lobbyist_import_maestrodb", "au_state_members",
             ]
         case .browser:
             return [

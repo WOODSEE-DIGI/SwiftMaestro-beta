@@ -36,6 +36,8 @@ extension MaestroTools {
         await registerTodoTools()
         await registerOSINTProfileTools()
         await registerExternalOSINTTools()
+        await registerEntityHarvestTools()
+        await registerAustralianDataTools()
         await registerPlanTools()
         await registerWorkspaceTools()
         await registerMetaTools()

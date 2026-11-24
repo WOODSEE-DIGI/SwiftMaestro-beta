@@ -339,8 +339,19 @@ extension AgentCategory {
                 enumeration via search-engine scraping), sublist3r_lookup (subdomain \
                 enumeration via search engines and DNS), sherlock_lookup (username search across \
                 400+ social networks), holehe_lookup (email registration check across 100+ \
-                sites), and pymeta_lookup (document metadata extraction). Use them when they fit \
-                the investigation angle, then record the results to the profile.
+                sites), pymeta_lookup (document metadata extraction), and entity_harvest \
+                (combined Wikidata + OpenCorporates lookup for a public figure or company: \
+                identity, party, positions with dates, registered companies, and officers). \
+                For Australian government data use ckan_search / ckan_records / \
+                ckan_import_maestrodb (data.gov.au: ASIC companies, ACNC charities, FOI \
+                statistics, electoral boundaries). For parliament data use au_members \
+                (MPs/senators, party and electorate, no key), au_divisions (official APH \
+                division RSS), aec_elected (AEC election results CSV), tvfy_division_votes \
+                (per-MP vote stances and bills; needs a theyvoteforyou-api secret) and \
+                au_import_members to build a local MaestroDB table. For lobbyists use \
+                lobbyist_search / lobbyist_import_maestrodb (federal AGD register, SA and \
+                QLD APIs), and au_state_members (clean VIC/QLD state member lists). Use them \
+                when they fit the investigation angle, then record the results to the profile.
 
                 ETHICAL BOUNDARIES — NEVER CROSS THESE:
                 - Only use publicly available, lawful sources. Do not attempt to access \
