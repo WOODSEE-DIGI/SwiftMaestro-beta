@@ -169,6 +169,12 @@ final class WorkspaceCoordinator {
         }()
 
         let result = WorkspaceLayoutState.shared.open(kindToOpen)
+        if kindToOpen == .agents {
+            // The Agents window is its own WindowGroup with no identity value,
+            // so `openWindow(id:)` mints a second control centre every time.
+            presentAgentsWindow()
+            return
+        }
         switch result {
         case .floated, .dockedDirectly:
             openWindow?(kindToOpen)
@@ -189,9 +195,29 @@ final class WorkspaceCoordinator {
     /// Present every panel the layout currently has open. Used after a
     /// workspace-layout recall.
     private func presentOpenPanels() {
-        for kind in WorkspaceLayoutState.shared.allOpenPanels {
+        // The Agents window is the control centre the user is recalling from —
+        // not a floating panel. Legacy presets (saved before the canvas was
+        // removed) still list it as a canvas tile, and `restorePreset` keeps
+        // it in the open set, but re-opening it here creates a duplicate.
+        for kind in WorkspaceLayoutState.shared.allOpenPanels where kind != .agents {
             openWindow?(kind)
         }
+        if WorkspaceLayoutState.shared.isOpen(.agents) {
+            presentAgentsWindow()
+        }
+    }
+
+    /// Bring the one Agents window forward, reopening it only when it is gone.
+    /// Never call `openWindow(id: "agents-window")` while it is presented:
+    /// unlike the value-based panel groups, that group has no identity and
+    /// SwiftUI creates a new window on every call.
+    private func presentAgentsWindow() {
+        guard isAgentsWindowPresented else {
+            openWindow?(.agents)
+            return
+        }
+        NotificationCenter.default.post(
+            name: .bringWorkspacePanelToFront, object: WorkspacePanelKind.agents)
     }
 
     // MARK: - Sheets
@@ -200,7 +226,7 @@ final class WorkspaceCoordinator {
     /// it isn't on screen (it is the app's only sheet host).
     func presentSheet(_ sheet: WorkspaceActiveSheet) {
         guard isAgentsWindowPresented else {
-            openWindow?(.agents)
+            presentAgentsWindow()
             // Let the window attach before the sheet is offered; the host
             // also nudges any already-pending sheet on appear.
             DispatchQueue.main.async { [weak self] in

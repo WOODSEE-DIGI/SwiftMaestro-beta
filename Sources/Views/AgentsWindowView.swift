@@ -75,6 +75,17 @@ struct AgentsWindowView: View {
         // Remember where the user put the Agents window across relaunches and
         // workspace-layout recalls.
         .background(WindowFrameConfigurator(kind: .agents))
+        // Workspace recalls and Window-menu clicks front this window instead
+        // of opening a second one — there is only ever one Agents control centre.
+        .background(
+            WindowFocusObserver(
+                name: .bringWorkspacePanelToFront,
+                match: { object in
+                    guard let kind = object as? WorkspacePanelKind else { return false }
+                    return kind == .agents
+                }
+            )
+        )
         .background(WindowCascadeConfigurator())
         .background(
             WindowCloseObserver {
