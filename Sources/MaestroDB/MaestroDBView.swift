@@ -225,6 +225,26 @@ struct MaestroDBView: View {
             }
             .disabled(viewModel.selectedTableID == nil)
 
+            Menu {
+                let templates = viewModel.templateRows()
+                if templates.isEmpty {
+                    Text("No templates — right-click a row → Set as Template")
+                } else {
+                    ForEach(templates) { row in
+                        Button(
+                            MaestroDBProfileBuilder.summary(
+                                for: row, fields: viewModel.fields).title
+                        ) {
+                            Task { await viewModel.newRowFromTemplate(row.id) }
+                        }
+                    }
+                }
+            } label: {
+                Label("Template", systemImage: "doc.on.doc")
+            }
+            .menuStyle(.borderlessButton)
+            .help("Create a row from a template")
+
             Button {
                 if let rowID = viewModel.editingRowID ?? viewModel.rows.first?.id {
                     viewModel.editingRowID = rowID

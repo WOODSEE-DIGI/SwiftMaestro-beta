@@ -1,5 +1,11 @@
 import Foundation
 
+extension Notification.Name {
+    /// Posted by the record side panel to hand a record to the chat composer.
+    static let maestroAgentRecordPrompt = Notification.Name(
+        "com.woodseedigi.swiftmaestro.agentRecordPrompt")
+}
+
 // MARK: - Saved Views / Filter State
 //
 // Notion-style named views per MaestroDB table: each remembers its view type,
@@ -221,6 +227,8 @@ final class MaestroDBViewStore {
     private(set) var viewsByTable: [String: [MaestroDBSavedView]] = [:]
     private(set) var activeIDByTable: [String: UUID] = [:]
     private(set) var appearanceByTable: [String: MaestroDBTableAppearance] = [:]
+    /// Row ids marked as templates for quick "New from template" creation.
+    private(set) var templateIDsByTable: [String: [String]] = [:]
 
     private let fileURL: URL
     private var file: StoredFile = StoredFile()
@@ -229,6 +237,7 @@ final class MaestroDBViewStore {
         var views: [String: [MaestroDBSavedView]] = [:]
         var active: [String: UUID] = [:]
         var appearance: [String: MaestroDBTableAppearance] = [:]
+        var templates: [String: [String]] = [:]
     }
 
     private init() {
@@ -242,6 +251,7 @@ final class MaestroDBViewStore {
             viewsByTable = decoded.views
             activeIDByTable = decoded.active
             appearanceByTable = decoded.appearance
+            templateIDsByTable = decoded.templates
         }
     }
 
@@ -307,11 +317,29 @@ final class MaestroDBViewStore {
         save()
     }
 
+    // MARK: Templates
+
+    func templateIDs(for tableID: String) -> [String] {
+        templateIDsByTable[tableID] ?? []
+    }
+
+    func toggleTemplate(rowID: String, for tableID: String) {
+        var ids = templateIDs(for: tableID)
+        if ids.contains(rowID) {
+            ids.removeAll { $0 == rowID }
+        } else {
+            ids.append(rowID)
+        }
+        templateIDsByTable[tableID] = ids
+        save()
+    }
+
     // MARK: Persistence
 
     private func save() {
         file = StoredFile(
-            views: viewsByTable, active: activeIDByTable, appearance: appearanceByTable)
+            views: viewsByTable, active: activeIDByTable,
+            appearance: appearanceByTable, templates: templateIDsByTable)
         guard let data = try? JSONEncoder().encode(file) else { return }
         try? data.write(to: fileURL, options: .atomic)
     }

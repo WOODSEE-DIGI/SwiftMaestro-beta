@@ -10,6 +10,7 @@ import AppKit
 struct MaestroDBDatabasePageHeader: View {
     @Bindable var viewModel: MaestroDBViewModel
     @Environment(ThemeStore.self) private var theme
+    @State private var iconPickerPresented = false
 
     private var tableID: String? { viewModel.selectedTableID }
     private var appearance: MaestroDBTableAppearance {
@@ -124,20 +125,8 @@ struct MaestroDBDatabasePageHeader: View {
     }
 
     private var iconMenu: some View {
-        Menu {
-            ForEach(Self.iconNames, id: \.self) { name in
-                Button {
-                    setIcon(name)
-                } label: {
-                    Label(name, systemImage: name)
-                }
-            }
-            Divider()
-            Menu("Emoji") {
-                ForEach(Self.emojis, id: \.self) { emoji in
-                    Button { setIcon(emoji) } label: { Text(emoji) }
-                }
-            }
+        Button {
+            iconPickerPresented = true
         } label: {
             ZStack {
                 RoundedRectangle(cornerRadius: 10)
@@ -150,8 +139,16 @@ struct MaestroDBDatabasePageHeader: View {
                     .stroke(theme.chatText.opacity(0.15), lineWidth: 1)
             }
         }
-        .menuStyle(.borderlessButton)
+        .buttonStyle(.plain)
         .help("Change database icon")
+        .popover(isPresented: $iconPickerPresented, arrowEdge: .bottom) {
+            MaestroDBIconPicker(
+                sfSymbols: Self.iconNames,
+                emojis: Self.emojiCatalog,
+                onSelect: { setIcon($0); iconPickerPresented = false }
+            )
+            .frame(width: 360, height: 380)
+        }
     }
 
     private func setIcon(_ value: String) {
@@ -177,9 +174,34 @@ struct MaestroDBDatabasePageHeader: View {
         "tablecells", "building.columns", "folder", "person.3", "globe",
         "chart.bar", "bookmark", "star", "flag", "doc.text", "shield", "network"
     ]
-    static let emojis = [
-        "🏛️", "🗳️", "👥", "📊", "🌍", "⚖️", "📄", "🔍",
-        "🕵️", "💼", "📰", "🧭", "🏙️", "🇦🇺", "🧩", "📌"
+    static let emojiCatalog: [(emoji: String, name: String)] = [
+        ("🏛️", "building government parliament capital"), ("🗳️", "vote election ballot"),
+        ("👥", "people group team community"), ("📊", "chart data statistics"),
+        ("🌍", "world globe earth global"), ("⚖️", "law justice legal court"),
+        ("📄", "document page file"), ("🔍", "search investigate find"),
+        ("🕵️", "detective spy investigation"), ("💼", "business briefcase work"),
+        ("📰", "news media paper"), ("🧭", "compass explore navigate"),
+        ("🏙️", "city urban buildings"), ("🇦🇺", "australia flag"),
+        ("🧩", "puzzle piece problem"), ("📌", "pin important"),
+        ("🚨", "alert warning urgent"), ("🎯", "target goal aim"),
+        ("📈", "chart growth increase"), ("📉", "decline decrease"),
+        ("🧾", "receipt invoice money"), ("💰", "money finance donation"),
+        ("🏦", "bank finance institution"), ("🗂️", "folders files organize"),
+        ("📚", "books library research"), ("✍️", "write notes author"),
+        ("💡", "idea idea tip"), ("🔒", "lock secure private"),
+        ("🔑", "key access password"), ("🌐", "web internet network"),
+        ("📡", "signal broadcast antenna"), ("🛰️", "satellite space"),
+        ("🤝", "agreement partnership deal"), ("📞", "phone contact call"),
+        ("✉️", "email mail message"), ("🗓️", "calendar schedule date"),
+        ("⏰", "time clock deadline"), ("🚩", "flag marker issue"),
+        ("🧠", "brain think intelligence"), ("🎭", "mask theatre performance"),
+        ("🛡️", "shield protect security"), ("⚡", "lightning fast energy"),
+        ("🔥", "fire hot urgent"), ("🌟", "star favourite highlight"),
+        ("📋", "clipboard list tasks"), ("🗃️", "archive records storage"),
+        ("🔗", "link connection chain"), ("🧪", "experiment test lab"),
+        ("📐", "rules measurement design"), ("🪄", "magic trick automate"),
+        ("🐝", "bee busy network"), ("🦅", "eagle bird watch"),
+        ("🐋", "whale large data"), ("🌱", "seed growth start")
     ]
     static let coverNames = ["accent", "orange", "purple", "teal", "slate"]
 

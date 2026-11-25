@@ -249,6 +249,37 @@ final class MaestroDBViewModel {
         }
     }
 
+    // MARK: - Templates / duplication
+
+    func isTemplate(rowID: String) -> Bool {
+        guard let tableID = selectedTableID else { return false }
+        return MaestroDBViewStore.shared.templateIDs(for: tableID).contains(rowID)
+    }
+
+    func toggleTemplate(rowID: String) {
+        guard let tableID = selectedTableID else { return }
+        MaestroDBViewStore.shared.toggleTemplate(rowID: rowID, for: tableID)
+    }
+
+    func templateRows() -> [DBRow] {
+        guard let tableID = selectedTableID else { return [] }
+        let ids = Set(MaestroDBViewStore.shared.templateIDs(for: tableID))
+        return ((try? database.rows(tableID: tableID)) ?? []).filter { ids.contains($0.id) }
+    }
+
+    /// Copy a row's cell values into a new row and open it in the side panel.
+    func duplicateRow(rowID: String) async {
+        guard let tableID = selectedTableID,
+              let row = try? database.row(rowID) else { return }
+        guard let copy = try? database.addRow(tableID: tableID, values: row.values) else { return }
+        await loadRows()
+        editingRowID = copy.id
+    }
+
+    func newRowFromTemplate(_ templateID: String) async {
+        await duplicateRow(rowID: templateID)
+    }
+
     /// Install the synthetic "Political Watch" starter base. Idempotent:
     /// re-running selects the existing base instead of duplicating it.
     func installPoliticalWatchStarter() async {

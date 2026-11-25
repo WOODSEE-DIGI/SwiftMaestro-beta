@@ -106,6 +106,14 @@ struct MaestroDBGridView: View {
                         viewModel.openProfile(rowID: row.id)
                     }
                     Divider()
+                    Button("Duplicate row") {
+                        Task { await viewModel.duplicateRow(rowID: row.id) }
+                    }
+                    Button(viewModel.isTemplate(rowID: row.id)
+                           ? "Remove Template" : "Set as Template") {
+                        viewModel.toggleTemplate(rowID: row.id)
+                    }
+                    Divider()
                     Button("Delete row", role: .destructive) {
                         Task { await viewModel.deleteRow(row.id) }
                     }

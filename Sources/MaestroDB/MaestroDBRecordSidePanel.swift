@@ -12,13 +12,29 @@ struct MaestroDBRecordSidePanel: View {
     @State private var row: DBRow?
     @State private var noteDraft = ""
 
-    private var fields: [DBField] { viewModel.fields }
+    private var fields: [DBField] {
+        guard let row else { return viewModel.fields }
+        return (try? MaestroDBDatabase.shared.fields(tableID: row.tableID)) ?? viewModel.fields
+    }
+
+    private var relationData: [String: MaestroDBRelations.Context] {
+        MaestroDBRelations.contexts(
+            forFields: fields, database: MaestroDBDatabase.shared)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
             HStack {
                 Text("Record").font(.headline)
                 Spacer()
+                Button {
+                    if let row { sendToAgent(row) }
+                } label: {
+                    Image(systemName: "sparkles")
+                }
+                .buttonStyle(.borderless)
+                .help("Hand this record to an agent in chat")
+                .disabled(row == nil)
                 Button {
                     viewModel.editingRowID = nil
                 } label: {
@@ -57,7 +73,7 @@ struct MaestroDBRecordSidePanel: View {
                                 }
                                 MaestroDBCellView(
                                     field: field, row: row,
-                                    relation: viewModel.relationData[field.id],
+                                    relation: relationData[field.id],
                                     computedDisplay: MaestroDBCalculated.display(
                                         for: field, row: row,
                                         database: MaestroDBDatabase.shared)
@@ -77,6 +93,8 @@ struct MaestroDBRecordSidePanel: View {
                         if let notesField = fields.first(where: { $0.type == .longText }) {
                             notesSection(notesField, row: row)
                         }
+
+                        MaestroDBLinkedRecordsSection(row: row, viewModel: viewModel)
                     }
                     .padding(14)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -109,6 +127,29 @@ struct MaestroDBRecordSidePanel: View {
         row = loaded
         noteDraft = fields.first(where: { $0.type == .longText })
             .map { loaded.value(for: $0.id) } ?? ""
+    }
+
+    private func sendToAgent(_ row: DBRow) {
+        let summary = MaestroDBProfileBuilder.summary(for: row, fields: fields)
+        var lines = [
+            "Investigate this MaestroDB record using public sources only:",
+            "",
+            "Title: \(summary.title)",
+            "Table: \(((try? MaestroDBDatabase.shared.table(row.tableID)) ?? nil)?.name ?? "Unknown")",
+        ]
+        if !summary.subtitle.isEmpty { lines.append("Role/Type: \(summary.subtitle)") }
+        lines.append("")
+        lines.append("Known properties:")
+        for field in fields where !row.value(for: field.id).isEmpty {
+            let value = MaestroDBCalculated.display(
+                for: field, row: row, database: MaestroDBDatabase.shared)
+            lines.append("- \(field.name): \(value)")
+        }
+        lines.append("")
+        lines.append("Use OSINT tools where relevant, and record significant findings to the OSINT profile. Do not research private individuals.")
+        NotificationCenter.default.post(
+            name: .maestroAgentRecordPrompt,
+            object: lines.joined(separator: "\n"))
     }
 
     private func refreshRow() {

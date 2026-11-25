@@ -103,6 +103,18 @@ profile view.
   Image). Paths are stored in the local view store.
 - Typing `@` in a notes block opens an agent palette; selecting one inserts
   `@AgentName` as a plain-text mention.
+- The icon picker is a searchable popover over SF Symbols and a broad emoji
+  catalogue, not a fixed list.
+
+### Templates, linked records and agent handoff
+
+- Right-click a grid row → **Set as Template**; the toolbar's **Template** menu
+  creates a new row from it. **Duplicate row** copies values directly.
+- The record side panel shows **Linked records** from other tables (both
+  directions) and lets you open them in the same panel.
+- The sparkle button in the record panel builds a public-source investigation
+  prompt and places it in the chat composer for review — it does not send it
+  automatically.
 
 ---
 
@@ -125,10 +137,11 @@ From `what-is-a-database`, `views-filters-and-sorts` and `what-is-a-block`:
 
 ## What is deliberately not in this batch
 
-- Linked/second data sources in one database
-- Real agent assignment (dispatching a chat run from a record, not just a mention)
-- A full emoji picker (currently a curated set)
-- Templates and duplicate record
+- Auto-sending a record to an agent without user review
+- Native drag between databases (records currently open via linked-record lists)
+
+At this point the major Notion-style behaviours are covered; remaining work is
+polish and deeper data-source linking rather than missing core interactions.
 
 These are the natural next batch; the view store is designed to carry their
 per-view settings.

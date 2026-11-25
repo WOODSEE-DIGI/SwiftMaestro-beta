@@ -93,6 +93,17 @@ struct ChatView: View {
                 }
             }
 
+            // A MaestroDB record can hand its summary to the composer. We only
+            // populate the input — the user reviews and presses Send.
+            let recordObserver = NotificationCenter.default.addObserver(
+                forName: .maestroAgentRecordPrompt,
+                object: nil,
+                queue: .main
+            ) { note in
+                guard let prompt = note.object as? String else { return }
+                Task { @MainActor in vm.inputText = prompt }
+            }
+
             // Keep the task alive; on cancellation (view removed or agent changed)
             // clear the handler and remove the observer.
             while !Task.isCancelled {
@@ -103,6 +114,7 @@ struct ChatView: View {
                 AgentCommandCenter.shared.askAgentHandler = nil
             }
             NotificationCenter.default.removeObserver(observer)
+            NotificationCenter.default.removeObserver(recordObserver)
         }
         .onAppear {
             // Intercept Cmd+V before the TextField consumes it, so image pastes
