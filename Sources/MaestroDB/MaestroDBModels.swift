@@ -32,6 +32,8 @@ enum DBFieldType: String, Codable, CaseIterable, Identifiable, Sendable {
     case rating
     case relation      // value = linked row id (config: {"table": "<tableID>"})
     case attachment    // value = file path (MaestroDAM-aware later)
+    case rollup        // computed: reverse-linked rows (config: table/relation/aggregation)
+    case formula       // computed: two operands + operator (config: lhs/op/rhs)
 
     var id: String { rawValue }
 
@@ -50,6 +52,8 @@ enum DBFieldType: String, Codable, CaseIterable, Identifiable, Sendable {
         case .rating: return "Rating"
         case .relation: return "Link to table"
         case .attachment: return "Attachment"
+        case .rollup: return "Rollup (computed)"
+        case .formula: return "Formula (computed)"
         }
     }
 
@@ -68,13 +72,15 @@ enum DBFieldType: String, Codable, CaseIterable, Identifiable, Sendable {
         case .rating: return "star"
         case .relation: return "arrow.triangle.branch"
         case .attachment: return "paperclip"
+        case .rollup: return "function"
+        case .formula: return "equal.circle"
         }
     }
 
     /// Types offered in the "Add field" UI. Relation (single-link) and
     /// attachment (file reference) editors shipped in Phase 3.
     static var uiSupported: [DBFieldType] {
-        [.text, .longText, .number, .checkbox, .date, .select, .multiSelect, .url, .email, .phone, .rating, .relation, .attachment]
+        [.text, .longText, .number, .checkbox, .date, .select, .multiSelect, .url, .email, .phone, .rating, .relation, .attachment, .rollup, .formula]
     }
 }
 

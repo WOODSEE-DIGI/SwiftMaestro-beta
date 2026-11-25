@@ -35,7 +35,7 @@ struct MaestroDBGridView: View {
                 .font(.caption2)
                 .foregroundStyle(theme.chatText.opacity(0.35))
                 .frame(width: 40, alignment: .center)
-            ForEach(viewModel.fields) { field in
+            ForEach(viewModel.visibleFields) { field in
                 fieldHeader(field)
             }
             Spacer(minLength: 60)
@@ -99,6 +99,9 @@ struct MaestroDBGridView: View {
                 .foregroundStyle(theme.chatText.opacity(0.35))
                 .frame(width: 40, alignment: .center)
                 .contextMenu {
+                    Button("Open Record") {
+                        viewModel.editingRowID = row.id
+                    }
                     Button("Open Profile") {
                         viewModel.openProfile(rowID: row.id)
                     }
@@ -107,10 +110,11 @@ struct MaestroDBGridView: View {
                         Task { await viewModel.deleteRow(row.id) }
                     }
                 }
-            ForEach(viewModel.fields) { field in
+            ForEach(viewModel.visibleFields) { field in
                 MaestroDBCellView(
                     field: field, row: row,
-                    relation: viewModel.relationData[field.id]
+                    relation: viewModel.relationData[field.id],
+                    computedDisplay: Self.computedDisplay(for: field, row: row)
                 ) { value in
                     viewModel.setCell(rowID: row.id, fieldID: field.id, value: value)
                 }
@@ -136,6 +140,12 @@ struct MaestroDBGridView: View {
 
     // MARK: - Column widths
 
+    private static func computedDisplay(for field: DBField, row: DBRow) -> String? {
+        guard [.rollup, .formula].contains(field.type) else { return nil }
+        return MaestroDBCalculated.display(
+            for: field, row: row, database: MaestroDBDatabase.shared)
+    }
+
     static func width(for field: DBField) -> CGFloat {
         switch field.type {
         case .text: return 200
@@ -149,6 +159,7 @@ struct MaestroDBGridView: View {
         case .rating: return 120
         case .relation: return 170
         case .attachment: return 150
+        case .rollup, .formula: return 130
         }
     }
 }

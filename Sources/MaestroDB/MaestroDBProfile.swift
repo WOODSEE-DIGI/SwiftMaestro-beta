@@ -140,7 +140,8 @@ enum MaestroDBProfileBuilder {
 
         for field in fields where field.id != titleField {
             let raw = row.value(for: field.id)
-            guard !raw.isEmpty else { continue }
+            let isComputed = [.rollup, .formula].contains(field.type)
+            if !isComputed, raw.isEmpty { continue }
             switch field.type {
             case .url, .email, .phone:
                 contacts.append(MaestroDBProfileValue(
@@ -159,6 +160,13 @@ enum MaestroDBProfileBuilder {
             case .attachment:
                 details.append(MaestroDBProfileValue(
                     id: field.id, name: field.name, display: raw,
+                    type: field.type, url: nil))
+            case .rollup, .formula:
+                let display = MaestroDBCalculated.display(
+                    for: field, row: row, database: database)
+                guard !display.isEmpty else { continue }
+                details.append(MaestroDBProfileValue(
+                    id: field.id, name: field.name, display: display,
                     type: field.type, url: nil))
             default:
                 let display = field.type == .checkbox

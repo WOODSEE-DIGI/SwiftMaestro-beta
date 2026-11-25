@@ -51,6 +51,9 @@ enum MaestroDBCoercion {
         case .relation, .attachment:
             // Schema-ready, editor-less: store the raw reference verbatim.
             return trimmed
+        case .rollup, .formula:
+            // Computed on read — never persisted as a cell value.
+            return nil
         }
     }
 

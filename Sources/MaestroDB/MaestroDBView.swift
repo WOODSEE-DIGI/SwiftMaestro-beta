@@ -32,6 +32,14 @@ struct MaestroDBView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .overlay(alignment: .trailing) {
+            if viewModel.editingRowID != nil {
+                MaestroDBRecordSidePanel(viewModel: viewModel)
+                    .frame(width: 400)
+                    .transition(.move(edge: .trailing))
+            }
+        }
+        .animation(.easeInOut(duration: 0.18), value: viewModel.editingRowID)
         .task {
             await viewModel.loadAll()
             if let path = UserDefaults.standard.string(forKey: "crm.pendingMaestroDBAssetPath") {
@@ -177,17 +185,21 @@ struct MaestroDBView: View {
     // MARK: - Header
 
     private var header: some View {
-        HStack(spacing: 10) {
-            Picker("View", selection: $viewModel.viewMode) {
-                Label("Grid", systemImage: "tablecells").tag(MaestroDBViewModel.ViewMode.grid)
-                Label("Board", systemImage: "rectangle.split.3x1").tag(MaestroDBViewModel.ViewMode.board)
-                Label("Profile", systemImage: "person.text.rectangle").tag(MaestroDBViewModel.ViewMode.profile)
+        VStack(spacing: 0) {
+            MaestroDBDatabasePageHeader(viewModel: viewModel)
+            actionBar
+        }
+        .sheet(isPresented: $isAddingField) {
+            MaestroDBAddFieldSheet(
+                tables: viewModel.tables, currentFields: viewModel.fields
+            ) { name, type, options, config in
+                Task { await viewModel.addField(named: name, type: type, options: options, config: config) }
             }
-            .pickerStyle(.segmented)
-            .fixedSize()
-            .labelsHidden()
-            .disabled(viewModel.selectedTableID == nil)
+        }
+    }
 
+    private var actionBar: some View {
+        HStack(spacing: 10) {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(theme.chatText.opacity(0.6))
             TextField("Search rows…", text: $viewModel.searchQuery)
@@ -213,6 +225,16 @@ struct MaestroDBView: View {
             }
             .disabled(viewModel.selectedTableID == nil)
 
+            Button {
+                if let rowID = viewModel.editingRowID ?? viewModel.rows.first?.id {
+                    viewModel.editingRowID = rowID
+                }
+            } label: {
+                Label("Record", systemImage: "sidebar.right")
+            }
+            .disabled(viewModel.rows.isEmpty)
+            .help("Open the record side panel")
+
             Menu {
                 Button("Import CSV…") { importCSV() }
                 Divider()
@@ -231,11 +253,6 @@ struct MaestroDBView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .sheet(isPresented: $isAddingField) {
-            MaestroDBAddFieldSheet(tables: viewModel.tables) { name, type, options, config in
-                Task { await viewModel.addField(named: name, type: type, options: options, config: config) }
-            }
-        }
     }
 
     // MARK: - Content
@@ -260,8 +277,18 @@ struct MaestroDBView: View {
                 MaestroDBGridView(viewModel: viewModel)
             case .board:
                 MaestroDBBoardView(viewModel: viewModel)
+            case .gallery:
+                MaestroDBGalleryView(viewModel: viewModel)
+            case .calendar:
+                MaestroDBCalendarView(viewModel: viewModel)
             case .profile:
                 MaestroDBProfileView(viewModel: viewModel)
+            case .list:
+                MaestroDBListView(viewModel: viewModel)
+            case .timeline:
+                MaestroDBTimelineView(viewModel: viewModel)
+            case .chart:
+                MaestroDBChartView(viewModel: viewModel)
             }
         }
     }

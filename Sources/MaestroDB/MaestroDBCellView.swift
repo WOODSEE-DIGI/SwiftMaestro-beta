@@ -11,6 +11,8 @@ struct MaestroDBCellView: View {
     let row: DBRow
     /// Resolution context for .relation fields (nil for every other type).
     var relation: MaestroDBRelations.Context? = nil
+    /// Read-only value for computed fields (rollup/formula).
+    var computedDisplay: String? = nil
     let onCommit: (String) -> Void
 
     @State private var draft: String?
@@ -48,7 +50,22 @@ struct MaestroDBCellView: View {
             relationEditor
         case .attachment:
             attachmentEditor
+        case .rollup, .formula:
+            computedView
         }
+    }
+
+    private var computedView: some View {
+        Group {
+            if let computedDisplay, !computedDisplay.isEmpty {
+                Text(computedDisplay)
+                    .font(.callout.monospacedDigit())
+                    .foregroundStyle(theme.chatText)
+            } else {
+                Text("—").foregroundStyle(theme.chatText.opacity(0.3))
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var isTextual: Bool {

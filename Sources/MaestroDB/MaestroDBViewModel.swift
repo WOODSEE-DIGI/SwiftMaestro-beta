@@ -53,9 +53,25 @@ final class MaestroDBViewModel {
     /// profile pane so a grid row's "Open Profile" action can select it.
     var profileTarget: MaestroDBProfileTarget?
 
-    /// View mode: grid, shared Kanban board, or record profiles.
-    enum ViewMode: String { case grid, board, profile }
+    /// View mode: grid, shared Kanban board, gallery, calendar or profiles.
+    enum ViewMode: String {
+        case grid, board, gallery, calendar, profile, list, timeline, chart
+    }
     var viewMode: ViewMode = .grid
+
+    /// Fields shown in table/list/gallery layouts (per-view property visibility).
+    var visibleFields: [DBField] {
+        let hidden = Set(activeView?.hiddenFieldIDs ?? [])
+        return fields.filter { !hidden.contains($0.id) }
+    }
+
+    /// The saved view currently applied to this table.
+    private(set) var activeView: MaestroDBSavedView?
+    private(set) var filterRules: [MaestroDBFilterRule] = []
+    private(set) var filterJoin: MaestroDBFilterJoin = .all
+
+    /// Row open in the editable side panel.
+    var editingRowID: String?
 
     var errorMessage: String?
 
@@ -104,6 +120,7 @@ final class MaestroDBViewModel {
 
     func loadTableContent() async {
         guard let tableID = selectedTableID else { fields = []; rows = []; relationData = [:]; return }
+        applySavedView(MaestroDBViewStore.shared.activeView(for: tableID))
         do {
             fields = try database.fields(tableID: tableID)
             relationData = MaestroDBRelations.contexts(forFields: fields, database: database)
@@ -131,10 +148,60 @@ final class MaestroDBViewModel {
                         : av.localizedStandardCompare(bv) == .orderedDescending
                 }
             }
+            if !filterRules.isEmpty {
+                result = result.filter { row in
+                    let outcomes = filterRules.compactMap { rule -> Bool? in
+                        guard let field = fields.first(where: { $0.id == rule.fieldID })
+                        else { return nil }
+                        return MaestroDBFilterEvaluator.matches(
+                            row: row, field: field, rule: rule)
+                    }
+                    guard !outcomes.isEmpty else { return true }
+                    return filterJoin == .all
+                        ? outcomes.allSatisfy { $0 }
+                        : outcomes.contains(true)
+                }
+            }
             rows = result
         } catch {
             errorMessage = "Could not load rows: \(error.localizedDescription)"
         }
+    }
+
+    // MARK: - Saved views
+
+    func applySavedView(_ view: MaestroDBSavedView) {
+        activeView = view
+        filterRules = view.rules
+        filterJoin = view.join
+        viewMode = ViewMode(rawValue: view.type.rawValue) ?? .grid
+        sort = view.sortFieldID.map { ($0, view.sortAscending) }
+    }
+
+    func selectView(_ viewID: UUID) {
+        guard let tableID = selectedTableID else { return }
+        let store = MaestroDBViewStore.shared
+        store.selectView(viewID, for: tableID)
+        applySavedView(store.activeView(for: tableID))
+        Task { await loadRows() }
+    }
+
+    /// Persist the current filter/sort state into the active saved view.
+    func saveCurrentView() {
+        guard var view = activeView, let tableID = selectedTableID else { return }
+        view.rules = filterRules
+        view.join = filterJoin
+        view.sortFieldID = sort?.fieldID
+        view.sortAscending = sort?.ascending ?? true
+        MaestroDBViewStore.shared.updateView(view, for: tableID)
+        activeView = view
+    }
+
+    func setFilterRules(_ rules: [MaestroDBFilterRule], join: MaestroDBFilterJoin) {
+        filterRules = rules
+        filterJoin = join
+        saveCurrentView()
+        Task { await loadRows() }
     }
 
     /// Debounce task for external-change reloads: a bulk mutation (CSV
@@ -173,7 +240,13 @@ final class MaestroDBViewModel {
     func openProfile(rowID: String) {
         guard let tableID = selectedTableID else { return }
         profileTarget = MaestroDBProfileTarget(tableID: tableID, rowID: rowID)
-        viewMode = .profile
+        let store = MaestroDBViewStore.shared
+        if let profileView = store.views(for: tableID).first(where: { $0.type == .profile }) {
+            store.selectView(profileView.id, for: tableID)
+            applySavedView(profileView)
+        } else {
+            viewMode = .profile
+        }
     }
 
     /// Install the synthetic "Political Watch" starter base. Idempotent:
