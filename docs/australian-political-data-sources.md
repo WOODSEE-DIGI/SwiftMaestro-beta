@@ -101,6 +101,62 @@ The Profile view renders all of these through reverse relations without any poli
 
 ---
 
+## Human-in-the-loop crawler (closes the two gaps)
+
+The abandoned `HumanInLoopCrawler` repo was a non-building sketch, so its one
+useful piece (anti-bot pattern detection) was ported into SwiftMaestro and the
+rest was rebuilt against the browser we already have.
+
+### Tools
+
+| Tool | Use |
+|---|---|
+| `hil_fetch` | Fetch any public page with a human fallback. `format` = html / text / pdf. |
+| `lobbyist_hil_scan` | NSW, VIC and WA lobbyist registers (the HTML-only ones). `state` = nsw / vic / wa / all; `pages` controls VIC pages; `import` writes to MaestroDB. |
+| `state_votes_hil` | NSW or VIC Votes & Proceedings PDFs; extracts divisions (ayes/noes, member lists, outcome) and can import into the Votes table. |
+
+### How it works
+
+1. A normal `URLSession` request is tried first.
+2. `AntiBotDetector` checks HTTP status (403/429) and HTML markers (reCAPTCHA,
+   hCaptcha, Turnstile, Cloudflare challenge, DDoS-GUARD, JS challenges).
+3. If blocked, the page opens in a **visible SwiftBrowser tab** and a dock
+   appears in chat: *"Human action needed — Solved — resume / Cancel crawl"*.
+   The tool suspends for up to 10 minutes.
+4. You solve the challenge yourself in the browser. Nothing automates CAPTCHA
+   solving. Press **Solved — resume**.
+5. The tool continues using that tab: it captures rendered HTML, or carries the
+   WKWebView session's cookies into a PDF download. PDF text is extracted with
+   the native `DocEngine`/PDFKit path.
+
+### Verified source structures (2026-11-25)
+
+- **NSW lobbyists** — `https://lobbyists.elections.nsw.gov.au/whoisontheregister`,
+  4 server-rendered tables (`#tableSort2`–`5`), 6 cells per row: legal entity,
+  ABN, trading name, watchlist, status, lobbyists. 471 rows live.
+- **VIC lobbyists** — `https://www.lobbyists.vic.gov.au/lobbyists-and-government-affairs-directors-register`,
+  rows in an HTML-escaped JSON `:items` attribute on `rpl-data-table`;
+  `?page=N` is 0-indexed, 15 rows/page.
+- **WA lobbyists** — `https://www.lobbyists.wa.gov.au/`, 127 inline
+  `gridData.push({...})` blocks with name/abn/lastUpdated/companyId; relations
+  are on `/searchdetails/?id=<companyId>`.
+- **NSW votes** — direct `https://files.parliament.nsw.gov.au/fileapi/ParlFiles/GetArtifact?serverRelativeUrl=…`
+  PDFs are reachable without a challenge. Division text: `Ayes … n`,
+  `Noes … n`, `AYES` / `NOES` name blocks, `Question negatived/agreed to`.
+- **VIC votes** — `https://www.parliament.vic.gov.au/api/search/house-papers/865788?page=1&pageSize=…`
+  lists combined weekly minutes; `buttons[].href` gives the PDF. Division text:
+  `AYES, n` / `NOES, n` with `;`-separated member names.
+
+The defaults in `state_votes_hil` are recent verified documents dated 19–28 Nov
+2026. Pass `pdf_url` to read a newer one.
+
+### Ethics / limits
+
+Human action is required by design. Do not use these tools to bypass paid
+access, private records or site terms; they are for public registers only.
+
+---
+
 ## Caveats
 
 - Public-figure data only. The OSINT agent prompt explicitly forbids researching private individuals, family members or minors.

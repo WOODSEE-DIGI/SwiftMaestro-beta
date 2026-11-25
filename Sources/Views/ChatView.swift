@@ -856,6 +856,7 @@ struct ChatView: View {
             Divider()
             ShellApprovalBanner()
             PermissionRequestDock()
+            HumanChallengeDock()
             messageList
             Divider()
             errorBanner

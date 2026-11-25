@@ -146,7 +146,7 @@ extension MaestroTools {
                 "Search Australian lobbyist registers. 'federal' uses the "
                 + "Attorney-General's Department JSON API (clients, lobbyists, "
                 + "organisations); 'sa' and 'qld' use their public APIs; 'all' "
-                + "queries all three. NSW/VIC/WA are HTML-only and not supported.",
+                + "queries all three. NSW/VIC/WA are HTML-only — use lobbyist_hil_scan for those.",
                 properties: [
                     "source": ["type": "string", "description": "'federal', 'sa', 'qld' or 'all' (default)."],
                     "query": ["type": "string", "description": "Optional name filter (federal only)."],

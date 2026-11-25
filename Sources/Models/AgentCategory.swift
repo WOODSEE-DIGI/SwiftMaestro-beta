@@ -351,7 +351,12 @@ extension AgentCategory {
                 au_import_members to build a local MaestroDB table. For lobbyists use \
                 lobbyist_search / lobbyist_import_maestrodb (federal AGD register, SA and \
                 QLD APIs), and au_state_members (clean VIC/QLD state member lists). Use them \
-                when they fit the investigation angle, then record the results to the profile.
+                when they fit the investigation angle, then record the results to the profile. \
+                For HTML-only registers or PDF-only state Votes & Proceedings use hil_fetch, \
+                lobbyist_hil_scan (NSW/VIC/WA) and state_votes_hil (NSW/VIC). These open the \
+                page in a VISIBLE SwiftBrowser tab and suspend until YOU solve any challenge \
+                and press 'Solved — resume'. Tell the user when this happens; never claim to \
+                have solved a CAPTCHA yourself.
 
                 ETHICAL BOUNDARIES — NEVER CROSS THESE:
                 - Only use publicly available, lawful sources. Do not attempt to access \

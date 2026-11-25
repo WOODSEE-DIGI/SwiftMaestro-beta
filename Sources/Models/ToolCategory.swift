@@ -355,7 +355,7 @@ enum ToolCategory: String, CaseIterable, Identifiable, Codable, Hashable {
                 "archive_discord_channel", "send_discord_message",
             ]
         case .web:
-            return ["web_search", "fetch_url", "deep_fetch", "web_crawl", "site_map"]
+            return ["web_search", "fetch_url", "deep_fetch", "web_crawl", "site_map", "hil_fetch"]
         case .scraping:
             // MCP-only category (like .mcp): heavy web-scraping MCP servers
             // (firecrawl, webclaw, read-website-fast) map here via
@@ -376,6 +376,7 @@ enum ToolCategory: String, CaseIterable, Identifiable, Codable, Hashable {
                 "au_members", "au_divisions", "aec_elected",
                 "tvfy_division_votes", "au_import_members",
                 "lobbyist_search", "lobbyist_import_maestrodb", "au_state_members",
+                "lobbyist_hil_scan", "state_votes_hil",
             ]
         case .browser:
             return [
