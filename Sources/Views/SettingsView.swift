@@ -301,16 +301,20 @@ struct SettingsView: View {
         // usable. The window itself is resizable via `.windowResizability` on the
         // Settings scene.
         .frame(
-            minWidth: 760, idealWidth: 900, maxWidth: .infinity,
-            minHeight: 780, idealHeight: 1100, maxHeight: .infinity)
+            minWidth: PanelSizing.settingsMin.width,
+            idealWidth: PanelSizing.settingsDefault.width,
+            maxWidth: .infinity,
+            minHeight: PanelSizing.settingsMin.height,
+            idealHeight: PanelSizing.settingsDefault.height,
+            maxHeight: .infinity)
         .tint(theme.accent)
         .foregroundStyle(theme.chatText)
         .preferredColorScheme(theme.appearance.colorScheme)
         #if os(macOS)
         .background(
             WindowSizeConfigurator(
-                minSize: CGSize(width: 760, height: 780),
-                defaultSize: CGSize(width: 900, height: 1100),
+                minSize: PanelSizing.settingsMin,
+                defaultSize: PanelSizing.settingsDefault,
                 backgroundColor: theme.background
             )
         )

@@ -292,7 +292,8 @@ struct SwiftMaestroApp: App {
                 .environment(webBrowserStore)
 
         }
-        .defaultSize(width: 300, height: 720)
+        .defaultSize(width: PanelSizing.agentsDefault.width,
+                     height: PanelSizing.agentsDefault.height)
         .windowResizability(.contentMinSize)
         .commands {
             // Window > panel recovery menu. All dynamic lists are computed
@@ -347,7 +348,8 @@ struct SwiftMaestroApp: App {
                 .environment(whisperService)
                 .environment(macroStore)
         }
-        .defaultSize(width: 960, height: 720)
+        .defaultSize(width: PanelSizing.agentChatDefault.width,
+                     height: PanelSizing.agentChatDefault.height)
         .windowResizability(.contentMinSize)
 
         // Floating panel windows (Tasks, Terminal, Plans). Opened when the user
@@ -364,7 +366,8 @@ struct SwiftMaestroApp: App {
                     .environment(macroStore)
             }
         }
-        .defaultSize(width: 380, height: 520)
+        .defaultSize(width: PanelSizing.floatingSubPanelDefault.width,
+                     height: PanelSizing.floatingSubPanelDefault.height)
         .windowResizability(.contentMinSize)
 
         // Floating window for any top-level workspace panel (agent chat,
@@ -402,7 +405,11 @@ struct SwiftMaestroApp: App {
                 .environment(webBrowserStore)
             }
         }
-        .defaultSize(width: 500, height: 700)
+        // A Scene cannot vary its default by panel kind; per-kind defaults are
+        // applied by FloatingWindowFrameStore. This generic floor is the one
+        // shared by all kinds that don't opt into a specific default.
+        .defaultSize(width: PanelSizing.workspaceDefault.width,
+                     height: PanelSizing.workspaceDefault.height)
         .windowResizability(.contentMinSize)
 
 
@@ -428,7 +435,8 @@ struct SwiftMaestroApp: App {
                 // already populated by loadPlugins() at launch).
                 .environment(pluginService)
         }
-        .defaultSize(width: 900, height: 960)
+        .defaultSize(width: PanelSizing.settingsDefault.width,
+                     height: PanelSizing.settingsDefault.height)
         // Settings scenes default to `.contentSize`, which pins the window to the
         // content's size (so it can't be resized). `.contentMinSize` enforces only
         // the content's MINIMUM, letting the user resize the window larger to use

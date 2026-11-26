@@ -42,7 +42,8 @@ struct AppsLauncherPanel: View {
     }
 
     /// Modes shown in the picker — excludes the legacy `.automatic`.
-    private static let selectableModes: [ViewMode] = [.list, .grid, .icon]
+    /// Also used by the compact header menu in narrow Apps windows.
+    static let selectableModes: [ViewMode] = [.list, .grid, .icon]
 
     /// Persisted view mode preference for the Apps panel.
     @AppStorage("appsLauncher.viewMode") private var viewMode: ViewMode = .grid

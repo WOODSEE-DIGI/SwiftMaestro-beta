@@ -197,34 +197,50 @@ final class FloatingWindowFrameStore {
         let padding: CGFloat = 8
         let current = window.frame
 
+        let floor = WorkspacePanelKind.appLauncher.floatingMinSize
+        let rect: NSRect
+
         switch mode {
         case .list, .automatic:
-            let width: CGFloat = 280
-            let height = min(visible.height * 0.85, max(520, visible.height * 0.6))
+            // Tall rail against the nearest edge. 280pt is comfortably above
+            // the panel's 220pt floor and fits the compact header controls.
+            let width = max(280, floor.width)
+            let height = max(floor.height,
+                             min(visible.height * 0.85, max(520, visible.height * 0.6)))
             let x = current.midX < visible.midX
                 ? visible.minX + padding
                 : visible.maxX - width - padding
             var y = current.midY - height / 2
             y = max(visible.minY, min(visible.maxY - height, y))
-            return NSRect(x: x, y: y, width: width, height: height)
+            rect = NSRect(x: x, y: y, width: width, height: height)
         case .grid:
-            let height: CGFloat = 520
+            let height = max(floor.height, 520)
             let width = min(1200, visible.width * 0.9)
             let y = current.midY < visible.midY
                 ? visible.minY + padding
                 : visible.maxY - height - padding
             var x = current.midX - width / 2
             x = max(visible.minX, min(visible.maxX - width, x))
-            return NSRect(x: x, y: y, width: width, height: height)
+            rect = NSRect(x: x, y: y, width: width, height: height)
         case .icon:
-            let size = NSSize(width: 320, height: 220)
+            let size = NSSize(
+                width: max(320, floor.width),
+                height: max(220, floor.height))
             let y = current.midY < visible.midY
                 ? visible.minY + padding
                 : visible.maxY - size.height - padding
             var x = current.midX - size.width / 2
             x = max(visible.minX, min(visible.maxX - size.width, x))
-            return NSRect(x: x, y: y, width: size.width, height: size.height)
+            rect = NSRect(x: x, y: y, width: size.width, height: size.height)
         }
+
+        // A snap is only a default; never let one open below the panel's floor
+        // even if the screen is unusually small.
+        return NSRect(
+            x: rect.origin.x,
+            y: rect.origin.y,
+            width: max(rect.width, floor.width),
+            height: max(rect.height, floor.height))
     }
 
     /// Re-apply saved frames to every currently open panel window that has

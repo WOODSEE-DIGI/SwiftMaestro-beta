@@ -54,11 +54,12 @@ struct AgentChatWindowView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .frame(minWidth: 720, minHeight: 520)
+        .frame(minWidth: PanelSizing.agentChatMin.width,
+               minHeight: PanelSizing.agentChatMin.height)
         .background(
             WindowSizeConfigurator(
-                minSize: CGSize(width: 720, height: 520),
-                defaultSize: CGSize(width: 960, height: 720),
+                minSize: PanelSizing.agentChatMin,
+                defaultSize: PanelSizing.agentChatDefault,
                 backgroundColor: nil
             )
         )

@@ -12,27 +12,17 @@ extension WorkspacePanelKind {
     /// Minimum content size for this panel's floating window. Also the floor
     /// `FloatingWindowFrameStore` clamps a restored frame up to, so a frame
     /// saved under an older (smaller) minimum can never reopen unusable.
-    var floatingMinSize: CGSize {
-        switch self {
-        case .agentChat: return CGSize(width: 720, height: 520)
-        case .damBrowser: return CGSize(width: 900, height: 620)
-        case .agents: return CGSize(width: 240, height: 420)
-        case .appLauncher: return CGSize(width: 220, height: 160)
-        default: return CGSize(width: 420, height: 360)
-        }
-    }
+    var floatingMinSize: CGSize { PanelSizing.minSize(for: self) }
 
     /// Default content size used when a window has no saved frame and would
-    /// otherwise be smaller than the panel's minimum.
-    var floatingDefaultSize: CGSize {
-        switch self {
-        case .agentChat: return CGSize(width: 960, height: 720)
-        case .damBrowser: return CGSize(width: 1280, height: 820)
-        case .agents: return CGSize(width: 300, height: 720)
-        case .appLauncher: return CGSize(width: 1100, height: 520)
-        default: return CGSize(width: 720, height: 560)
-        }
-    }
+    /// otherwise be smaller than the panel's minimum. Resolved through
+    /// `PanelSizing` so the default can never be below `floatingMinSize`.
+    var floatingDefaultSize: CGSize { PanelSizing.resolvedDefault(for: self) }
+
+    /// Width below which the shared header swaps its full control cluster for
+    /// compact icon-only controls. Kept here so the header doesn't need to
+    /// know which panels happen to have wide toolbars.
+    var compactHeaderBelowWidth: CGFloat { PanelSizing.compactHeaderThreshold(for: self) }
 }
 
 /// Floating window content for any workspace panel (agent chat, Notes.md,
@@ -160,54 +150,105 @@ struct WorkspacePanelWindowView: View {
     private var header: some View {
         let headerBackground = theme.panelAccent(for: target.kind).opacity(0.2)
 
-        return HStack(spacing: 6) {
-            // The window itself is draggable by its title bar; the header
-            // only carries identity and controls.
-            Image(systemName: target.kind.icon)
-                .font(.caption)
-                .foregroundStyle(theme.panelAccent(for: target.kind))
-
-            Text(title)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .truncationMode(.tail)
-
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 7)
-        .background(headerBackground)
-        // Keep the controls on top so they survive tiny windows.
-        .overlay(alignment: .trailing) {
+        // The controls used to live in a trailing overlay over the title. That
+        // kept them visible in a tiny window but let them overflow the panel —
+        // the Apps picker alone is 210pt, wider than the 220pt minimum window.
+        // Measure the available width instead and shrink the controls to fit;
+        // the title has the lowest layout priority so it truncates first.
+        return GeometryReader { geo in
             HStack(spacing: 6) {
-                if case .agentChat(let id) = target.kind {
-                    ChatPanelHeaderToolbar(agentID: id)
-                }
+                // The window itself is draggable by its title bar; the header
+                // only carries identity and controls.
+                Image(systemName: target.kind.icon)
+                    .font(.caption)
+                    .foregroundStyle(theme.panelAccent(for: target.kind))
+                    .frame(width: 16, alignment: .center)
 
-                if target.kind == .appLauncher {
-                    AppsLauncherPanel().headerToolbar
-                }
+                Text(title)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    // Allows the title to shrink to nothing instead of pushing
+                    // the fixed-size controls past the panel edge.
+                    .frame(minWidth: 0)
+                    .layoutPriority(-1)
 
-                Button {
-                    isPinnedToFront.toggle()
-                } label: {
-                    Label(
-                        isPinnedToFront ? "Unpin" : "Keep on Top",
-                        systemImage: isPinnedToFront ? "pin.fill" : "pin"
-                    )
-                    .font(.caption2)
-                }
-                .buttonStyle(.plain)
-                .help(isPinnedToFront
-                    ? "Stop keeping this window in front of all others"
-                    : "Keep this window in front of all others")
+                Spacer(minLength: 4)
 
+                headerControls(compact: geo.size.width < target.kind.compactHeaderBelowWidth)
+                    .fixedSize()
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 7)
             .background(headerBackground)
         }
+        // GeometryReader has no intrinsic height inside a VStack. Pinning it
+        // keeps it from swallowing the panel: 24pt of controls + 14pt padding.
+        .frame(height: 38)
+    }
+
+    @ViewBuilder
+    private func headerControls(compact: Bool) -> some View {
+        HStack(spacing: 6) {
+            if case .agentChat(let id) = target.kind {
+                ChatPanelHeaderToolbar(agentID: id)
+            }
+
+            if target.kind == .appLauncher {
+                if compact {
+                    appsModeMenu
+                } else {
+                    AppsLauncherPanel().headerToolbar
+                }
+            }
+
+            pinButton(compact: compact)
+        }
+    }
+
+    /// Icon-only view-mode switch used when the Apps window is too narrow for
+    /// the segmented picker. It writes the same AppStorage key as the picker,
+    /// so the next wide layout picks up the choice immediately.
+    private var appsModeMenu: some View {
+        Menu {
+            ForEach(AppsLauncherPanel.selectableModes, id: \.self) { mode in
+                Button {
+                    appsViewMode = mode
+                } label: {
+                    Label(mode.title, systemImage: mode.icon)
+                }
+            }
+        } label: {
+            Image(systemName: appsViewMode.icon)
+                .font(.caption)
+                .frame(width: 20, alignment: .center)
+        }
+        .menuStyle(.borderlessButton)
+        .frame(width: 24)
+        .help("Switch between list, grid, and icon views")
+    }
+
+    private func pinButton(compact: Bool) -> some View {
+        Button {
+            isPinnedToFront.toggle()
+        } label: {
+            if compact {
+                Image(systemName: isPinnedToFront ? "pin.fill" : "pin")
+                    .font(.caption)
+                    .frame(width: 20, alignment: .center)
+            } else {
+                Label(
+                    isPinnedToFront ? "Unpin" : "Keep on Top",
+                    systemImage: isPinnedToFront ? "pin.fill" : "pin"
+                )
+                .font(.caption2)
+            }
+        }
+        .buttonStyle(.plain)
+        .help(isPinnedToFront
+            ? "Stop keeping this window in front of all others"
+            : "Keep this window in front of all others")
     }
 }
 

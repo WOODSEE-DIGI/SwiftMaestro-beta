@@ -59,15 +59,16 @@ struct AgentsWindowView: View {
             Divider()
             AgentsPanelView()
         }
-        .frame(minWidth: 240, minHeight: 420)
+        .frame(minWidth: PanelSizing.agentsMin.width,
+               minHeight: PanelSizing.agentsMin.height)
         .tint(theme.accent)
         .preferredColorScheme(theme.appearance.colorScheme)
         .background(theme.background)
         #if os(macOS)
         .background(
             WindowSizeConfigurator(
-                minSize: CGSize(width: 240, height: 420),
-                defaultSize: CGSize(width: 300, height: 720),
+                minSize: PanelSizing.agentsMin,
+                defaultSize: PanelSizing.agentsDefault,
                 backgroundColor: nil,
                 forceDefaultSize: true
             )
