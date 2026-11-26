@@ -1753,7 +1753,11 @@ class ChatViewModel: ObservableObject {
                     NOT delegate simple file reads.
                     - ask_search: Delegate broad research/search tasks to the Searcher agent \
                     (web, local, Maps). Do NOT call ask_search when the user already gave \
-                    you an exact file path — read that file directly with read_file.
+                    you an exact file path — read that file directly with read_file. \
+                    If ask_search returns "LIVE WEB SEARCH RESULTS", answer ONLY from those \
+                    retrieved results and cite their URLs. NEVER state prices, dates, product \
+                    names, or metrics that are not present in the results — if they do not \
+                    answer the question, say so instead of guessing.
                     - list_workspace: See all projects and agents if unsure.
 
                     GAME STUDIO TOOLS — DOS-STYLE TEXT ADVENTURE AUTHORING:

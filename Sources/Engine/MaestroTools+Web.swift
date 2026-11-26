@@ -132,11 +132,21 @@ extension MaestroTools {
         let decodedArgs = decodeArgs(call, as: WebSearchArgs.self)
         let rawQuery = decodedArgs?.query
             ?? call.function.arguments["query"]?.stringValue
-        let query = rawQuery?.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let query, !query.isEmpty else {
+        let query = rawQuery?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let maxResults = min(max(decodedArgs?.max_results?.value ?? 5, 1), 10)
+        return await searchWeb(query: query, limit: maxResults)
+    }
+
+    /// Run a real web search without a model in the loop. `ask_search` calls
+    /// this directly for web/factual questions so the answer is built from
+    /// retrieved sources instead of a small sub-agent's memory. Returns the
+    /// same JSON payload the `web_search` tool returns to the model.
+    static func searchWeb(query: String, limit: Int = 5) async -> String {
+        let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else {
             return errorJSON("A search query is required.")
         }
-        let maxResults = min(max(decodedArgs?.max_results?.value ?? 5, 1), 10)
+        let maxResults = min(max(limit, 1), 10)
 
         // --- Stage 1: Firecrawl search API (primary — clean structured results) ---
         var results: [SearchResult] = []
@@ -235,7 +245,7 @@ extension MaestroTools {
             }
             for i in 0..<results.count {
                 let r = results[i]
-                var entry = #"{"title": "\#(jsonEscape(r.title))", "url": "\#(jsonEscape(r.url))", "snippet": \#(jsonEscape(r.snippet))"#
+                var entry = #"{"title": "\#(jsonEscape(r.title))", "url": "\#(jsonEscape(r.url))", "snippet": "\#(jsonEscape(r.snippet))""#
                 if i < fetchLimit, let content = fetched[i], !content.isEmpty {
                     entry += #", "content": "\#(jsonEscape(content))""#
                 }

@@ -2648,6 +2648,51 @@ final class AgentExecutor: Sendable {
         return Self.json(["agent": "SwiftHelper", "answer": r.answer ?? ""])
     }
 
+    /// Web/factual `ask_search` calls run the native search tool directly:
+    /// the Searcher sub-agent is a small model that can skip `web_search` and
+    /// answer from memory (the fabricated 2026-11-26 Nvidia report). Local-file
+    /// and Maps tasks still use the Searcher's focused toolset.
+    private static func isLocalOrMapsSearchTask(_ task: String) -> Bool {
+        let lower = task.lowercased()
+        let localSignals = [
+            "/volumes/", "on disk", "local file", "local files", "on my mac",
+            "in my documents", "in my downloads", "network drive", "obsidian",
+            "vault", "find files", "search files", "grep", "codebase",
+        ]
+        let mapsSignals = [
+            "near me", "nearby", "directions", "businesses in", "restaurants in",
+            "cafes in", "cafés in", "shops in", "map of", "open_maps", "search_businesses",
+        ]
+        return (localSignals + mapsSignals).contains { lower.contains($0) }
+    }
+
+    /// Turn raw `web_search` JSON into grounded, citation-ready context for
+    /// the parent agent. No model is involved here, so no facts can drift.
+    private static func groundedSearchAnswer(query: String, rawResults: String) -> String {
+        guard let data = rawResults.data(using: .utf8),
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return "Web search returned an unreadable result. Do not answer from memory — tell the user the live search failed."
+        }
+        let results = object["results"] as? [[String: Any]] ?? []
+        guard !results.isEmpty else {
+            let message = (object["message"] as? String) ?? "No results found."
+            return "Live web search found no results: \(message). Do not answer from memory — tell the user you could not retrieve live information."
+        }
+        var lines = [
+            "LIVE WEB SEARCH RESULTS for \"\(query)\".",
+            "Use ONLY the facts below. Cite the URL for every claim. Do NOT add numbers, dates, product names, or events that are not present here.",
+        ]
+        for (index, result) in results.enumerated() {
+            let title = result["title"] as? String ?? ""
+            let url = result["url"] as? String ?? ""
+            let snippet = result["snippet"] as? String ?? ""
+            let content = result["content"] as? String ?? ""
+            lines.append("[\(index + 1)] \(title)\nURL: \(url)\nSummary: \(snippet)\nContent: \(content)")
+        }
+        lines.append("END OF RETRIEVED RESULTS. If the question cannot be answered from these results, say so — never guess.")
+        return lines.joined(separator: "\n")
+    }
+
     /// `ask_search` — delegate a search/research task to the built-in
     /// Searcher agent. The Searcher lives outside the project-agent list
     /// (delegateOne only resolves `kind == .project`), so it needs this
@@ -2668,6 +2713,16 @@ final class AgentExecutor: Sendable {
                 "ask_search could not parse its arguments. Retry with EXACTLY this JSON "
                 + "shape on one line: {\"task\": \"<what to search for>\"}. "
                 + "Escape quotes inside the task; do not break the JSON across lines.")
+        }
+
+        // Grounded fast path: live factual questions go straight to the native
+        // search implementation. The Searcher sub-agent is only used for local
+        // file / Maps work where its focused toolset is actually needed.
+        if !Self.isLocalOrMapsSearchTask(task) {
+            NSLog("[DELEGATE] ask_search -> native web_search (direct, grounded)")
+            let rawResults = await MaestroTools.searchWeb(query: task, limit: 5)
+            let answer = Self.groundedSearchAnswer(query: task, rawResults: rawResults)
+            return Self.json(["agent": "Searcher", "answer": answer])
         }
 
         // Resolve the Searcher (auto-created if missing) and build its prompt
