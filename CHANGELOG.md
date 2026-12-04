@@ -1,3 +1,22 @@
+# SwiftMaestro 1.0.2
+
+## SwiftWeaver
+
+- **Folder-based projects**: create a project folder or import an existing folder of HTML files. A project file rail lists nested `.html` files (hidden folders and `node_modules` skipped); selecting a file loads it in place, with a Save/Discard prompt when the current document has unsaved edits. The last project and selected file are restored on launch.
+- **In-place HTML editing**: a file's `<style>` and `<body>` regions are rewritten on save, preserving scripts, meta tags, comments and attributes elsewhere in the document. Canvas dimensions are detected from SVG width/height, viewBox or body CSS, so portrait assets fit correctly.
+- **Preview sizing and wrapping**: Fluid / Fit / Fixed preview modes with zoom controls, and a line-wrap toggle so long markup stays inside the code pane.
+
+## Agents & Tools
+
+- **Empty tool arguments recovered**: Qwen-style native tool calls that surface only a function name now have their arguments repaired from the raw XML before execution.
+- **XML tool-call history normalized**: prior assistant tool calls are converted to object arguments for `.xmlFunction` templates, stopping the model from learning empty `{}` calls.
+- **Database tool parameters corrected**: the empty-args nudge now teaches the parameter names the database tools actually accept.
+
+## Engine & Models
+
+- **GPU watchdog mitigations**: smaller Metal command buffers and 512-token prefill batches avoid "Impacting Interactivity" aborts on large 8-bit models.
+- **Local model discovery at launch**: on-disk models now appear in every picker without first visiting Settings → Models.
+
 # SwiftMaestro 1.0.1
 
 ## Fixes
