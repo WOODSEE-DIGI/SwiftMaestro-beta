@@ -412,6 +412,12 @@ final class ModelCatalog {
     init() {
         models = Self.builtInModels
         rebuildRemoteModels()
+        // Discover on-disk models at launch. This used to happen only from
+        // Settings → Models' .onAppear, so a model with no built-in catalog
+        // entry (e.g. Qwen3.8-27B-MLX-8bit) was missing from every picker
+        // until the user visited Settings, and a saved selection became an
+        // invalid Picker tag. Do this before restoring the saved selection.
+        refreshLocalPaths()
         // Rebuild the remote section whenever providers change (Settings →
         // Models → Remote Providers edits take effect immediately, no relaunch).
         NotificationCenter.default.addObserver(

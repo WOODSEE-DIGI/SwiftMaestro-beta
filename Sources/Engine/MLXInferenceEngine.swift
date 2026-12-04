@@ -1,4 +1,5 @@
 import Foundation
+import Darwin
 import MLX
 import MLXLLM
 import MLXVLM
@@ -282,6 +283,24 @@ final class MLXInferenceEngine {
     }
 
     init() {
+        // Keep Metal command buffers short enough for the macOS GPU watchdog.
+        // The vendored MLX reads these once, statically, when the first Metal
+        // device is constructed — so this must run before any MLX call below.
+        //
+        // With the stock 40-50 op / 40-50 MB defaults, a ~32K-token prefill on
+        // an 8-bit 27B model can hold a command buffer long enough for macOS
+        // to abort it with kIOGPUCommandBufferCallbackErrorImpactingInteractivity.
+        // MLX's completion handler then throws std::runtime_error on a background
+        // pthread with no Swift-side catch, killing the whole app with SIGABRT.
+        // Smaller buffers commit more often and stay under that watchdog.
+        // An explicit override (launch agent/debug env) always wins.
+        if getenv("MLX_MAX_OPS_PER_BUFFER") == nil {
+            setenv("MLX_MAX_OPS_PER_BUFFER", "16", 1)
+        }
+        if getenv("MLX_MAX_MB_PER_BUFFER") == nil {
+            setenv("MLX_MAX_MB_PER_BUFFER", "16", 1)
+        }
+
         // Scale the GPU buffer cache to the machine instead of a fixed 20MB.
         // The old 20MB cap forced the 122B's large MoE expert buffers to be
         // freed + reallocated every token, collapsing decode to ~0.5 tok/s;
@@ -913,10 +932,12 @@ final class MLXInferenceEngine {
             temperature: resolvedTemp,
             topP: resolvedTopP,
             repetitionPenalty: resolvedRepPenalty,
-            // Process the (large) system+tools prefix in bigger chunks than the
-            // 512 default to speed first-turn / cache-miss prefill. Per-agent
+            // Process the (large) system+tools prefix in 512-token chunks.
+            // 1024 made each forward pass heavy enough to trip the macOS GPU
+            // watchdog ("Impacting Interactivity") on 8-bit 27B models; 512 is
+            // mlx-swift-lm's default and keeps command buffers short. Per-agent
             // prefix KV reuse still trims this to the changed suffix on warm turns.
-            prefillStepSize: 1024
+            prefillStepSize: 512
         )
 
         // Verify-per-model: only advertise tools to models whose tool round-trip
@@ -1234,7 +1255,9 @@ final class MLXInferenceEngine {
             temperature: Float(temperature), topP: Float(topP), repetitionPenalty: repPen,
             // 256-token window: the library default of 20 barely covers a phrase,
             // so section-level repetition slipped past the penalty entirely.
-            repetitionContextSize: 256, prefillStepSize: 1024)
+            // 512-token prefill batches (not 1024) keep Metal command buffers
+            // below the macOS GPU watchdog threshold on large 8-bit models.
+            repetitionContextSize: 256, prefillStepSize: 512)
 
         let input = UserInput(
             chat: chat, tools: toolSchemas,
@@ -1420,7 +1443,9 @@ final class MLXInferenceEngine {
             temperature: Float(temperature), topP: Float(topP), repetitionPenalty: repPen,
             // 256-token window: the library default of 20 barely covers a phrase,
             // so section-level repetition slipped past the penalty entirely.
-            repetitionContextSize: 256, prefillStepSize: 1024)
+            // 512-token prefill batches (not 1024) keep Metal command buffers
+            // below the macOS GPU watchdog threshold on large 8-bit models.
+            repetitionContextSize: 256, prefillStepSize: 512)
 
         // .messages() path: raw dictionaries pass through DefaultMessageGenerator
         // untouched, preserving tool_calls and tool_call_id for the Jinja template.

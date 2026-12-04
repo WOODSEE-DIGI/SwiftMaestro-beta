@@ -260,6 +260,20 @@ struct SwiftWeaverEditorView: View {
                 .opacity(viewMode == .split ? 1 : 0.4)
                 .help(splitVertical ? "Switch to side-by-side split" : "Switch to top/bottom split")
 
+                // Preview sizing: unscaled browser, fit-to-window, framed canvas
+                Picker(selection: $store.previewMode) {
+                    ForEach(SwiftWeaverStore.PreviewMode.allCases) { mode in
+                        Text(mode.rawValue).tag(mode)
+                    }
+                } label: {
+                    EmptyView()
+                }
+                .labelsHidden()
+                .pickerStyle(.segmented)
+                .frame(width: 150)
+                .help("Preview sizing: Fluid, Fit to window, or Fixed canvas")
+                .onChange(of: store.previewMode) { store.previewZoom = 1.0 }
+
                 Divider().frame(height: 16)
 
                 // HTML Snippets
@@ -329,7 +343,16 @@ struct SwiftWeaverEditorView: View {
                     Label("Open", systemImage: "folder")
                         .font(.caption)
                 }
-                .help("Open an .html file")
+                .help("Open a single .html file")
+
+                // Open a folder as a project (file rail lists its HTML files)
+                Button {
+                    store.chooseProjectFolder()
+                } label: {
+                    Label("Folder", systemImage: "folder.badge.plus")
+                        .font(.caption)
+                }
+                .help("Open a folder of HTML files as a project")
 
                 // Save / Save As
                 Button {
@@ -558,6 +581,19 @@ struct SwiftWeaverEditorView: View {
 
                 Spacer()
 
+                // Line wrapping (long SVG/CSS lines stay inside the code pane)
+                Button {
+                    store.wrapCodeLines.toggle()
+                } label: {
+                    Image(systemName: "text.wrap")
+                        .font(.caption)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(store.wrapCodeLines ? Color.accentColor : Color.secondary)
+                .help(store.wrapCodeLines
+                      ? "Long lines wrap in the code pane"
+                      : "Long lines scroll horizontally")
+
                 // Font size control
                 HStack(spacing: 4) {
                     Button { fontSize = max(10, fontSize - 1) } label: {
@@ -590,6 +626,7 @@ struct SwiftWeaverEditorView: View {
                 text: selectedTab == .html ? $store.htmlSource : $store.cssSource,
                 fontSize: fontSize,
                 language: selectedTab == .html ? "html" : "css",
+                wrapsLines: store.wrapCodeLines,
                 pendingInsert: $pendingInsert,
                 cursorLocation: $cursorLocation
             )
@@ -600,35 +637,78 @@ struct SwiftWeaverEditorView: View {
 
     private var previewPane: some View {
         GeometryReader { geo in
-            if store.fluidPreview {
-                // Browser-style: fluid page fills the whole pane, no canvas frame
-                HTMLPreviewWebView(
-                    htmlSource: store.htmlSource,
-                    cssSource: store.cssSource,
-                    canvasWidth: Int(geo.size.width),
-                    canvasHeight: Int(geo.size.height)
-                )
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .onAppear { store.previewScale = 1.0 }
-            } else {
-                // Fixed canvas (overlays, avatar/banner assets): framed view
-                fixedCanvasPreview(geo: geo)
+            ZStack {
+                switch store.previewMode {
+                case .fluid:
+                    // Browser-style: page fills the pane at native CSS pixels.
+                    HTMLPreviewWebView(
+                        htmlSource: store.htmlSource,
+                        cssSource: store.cssSource,
+                        canvasWidth: Int(geo.size.width),
+                        canvasHeight: Int(geo.size.height)
+                    )
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .onAppear { store.previewScale = 1.0 }
+                case .fit:
+                    fitCanvasPreview(geo: geo)
+                case .fixed:
+                    fixedCanvasPreview(geo: geo)
+                }
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+            .clipped()
+            .overlay(alignment: .bottom) {
+                if store.previewMode != .fluid {
+                    zoomControls
+                        .padding(.bottom, 10)
+                }
             }
         }
     }
 
+    /// Scales the whole native canvas into the pane — no frame, no label.
+    /// This is the mode to use when a 1920×1080 design must fit a smaller window.
+    private func fitCanvasPreview(geo: GeometryProxy) -> some View {
+        let width = CGFloat(max(1, store.canvasWidth))
+        let height = CGFloat(max(1, store.canvasHeight))
+        let fitScale = min(geo.size.width / width, geo.size.height / height)
+        let scale = max(0.02, fitScale * store.previewZoom)
+        let dispW = width * scale
+        let dispH = height * scale
+
+        return ZStack {
+            Color(white: 0.07).ignoresSafeArea()
+
+            HTMLPreviewWebView(
+                htmlSource: store.htmlSource,
+                cssSource: store.cssSource,
+                canvasWidth: store.canvasWidth,
+                canvasHeight: store.canvasHeight
+            )
+            .frame(width: width, height: height)
+            .scaleEffect(scale, anchor: .center)
+            .clipShape(Rectangle())
+            .frame(width: dispW, height: dispH)
+            .position(x: geo.size.width / 2, y: geo.size.height / 2)
+        }
+        .onAppear { store.previewScale = Double(scale) }
+        .onChange(of: scale) { store.previewScale = Double(scale) }
+    }
+
+    /// Framed canvas at native dimensions, scaled down to fit the pane.
     private func fixedCanvasPreview(geo: GeometryProxy) -> some View {
         let margin: CGFloat = 24
-        let maxW = geo.size.width - margin * 2
-        let maxH = geo.size.height - margin * 2 - 26  // room for dim label
-        let scale = min(maxW / CGFloat(store.canvasWidth), maxH / CGFloat(store.canvasHeight))
-        let dispW = CGFloat(store.canvasWidth) * scale
-        let dispH = CGFloat(store.canvasHeight) * scale
+        let width = CGFloat(max(1, store.canvasWidth))
+        let height = CGFloat(max(1, store.canvasHeight))
+        let maxW = max(1, geo.size.width - margin * 2)
+        let maxH = max(1, geo.size.height - margin * 2 - 26)  // room for dim label
+        let fitScale = min(maxW / width, maxH / height)
+        let scale = max(0.02, fitScale * store.previewZoom)
+        let dispW = width * scale
+        let dispH = height * scale
 
         return ZStack {
             Color(white: 0.10).ignoresSafeArea()
-                .onAppear { store.previewScale = Double(scale) }
-                .onChange(of: scale) { store.previewScale = Double(scale) }
 
             VStack(spacing: 8) {
                 ZStack {
@@ -647,8 +727,7 @@ struct SwiftWeaverEditorView: View {
                         canvasWidth: store.canvasWidth,
                         canvasHeight: store.canvasHeight
                     )
-                    .frame(width: CGFloat(store.canvasWidth),
-                           height: CGFloat(store.canvasHeight))
+                    .frame(width: width, height: height)
                     .scaleEffect(scale, anchor: .center)
                     .clipShape(Rectangle())
 
@@ -663,6 +742,38 @@ struct SwiftWeaverEditorView: View {
             }
             .position(x: geo.size.width / 2, y: geo.size.height / 2)
         }
+        .onAppear { store.previewScale = Double(scale) }
+        .onChange(of: scale) { store.previewScale = Double(scale) }
+    }
+
+    private func stepZoom(_ delta: Double) {
+        let next = ((store.previewZoom + delta) * 10).rounded() / 10
+        store.previewZoom = min(4, max(0.1, next))
+    }
+
+    private var zoomControls: some View {
+        HStack(spacing: 4) {
+            Button { stepZoom(-0.1) } label: {
+                Image(systemName: "minus.magnifyingglass").font(.caption)
+            }
+            Text("\(Int((store.previewScale * 100).rounded()))%")
+                .font(.system(size: 10, design: .monospaced))
+                .monospacedDigit()
+                .frame(minWidth: 36)
+            Button { stepZoom(0.1) } label: {
+                Image(systemName: "plus.magnifyingglass").font(.caption)
+            }
+            Divider().frame(height: 12)
+            Button { store.previewZoom = 1.0 } label: {
+                Text("Fit").font(.caption)
+            }
+            .help("Fit the whole canvas in the pane")
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background(.ultraThinMaterial, in: Capsule())
+        .overlay(Capsule().strokeBorder(Color.primary.opacity(0.12)))
     }
 
     // MARK: - Insert Bar (Dreamweaver quick elements)
@@ -749,6 +860,19 @@ struct SwiftWeaverEditorView: View {
         return stack.isEmpty ? "body" : stack.joined(separator: " › ")
     }
 
+    /// Project-relative path for project files, plain filename otherwise.
+    private var currentFileLabel: String {
+        guard let url = store.fileURL else { return "untitled" }
+        if let root = store.project?.rootURL.path {
+            let path = url.standardizedFileURL.path
+            if path.hasPrefix(root + "/") {
+                return String(path.dropFirst(root.count + 1))
+                    + (store.hasUnsavedChanges ? " •" : "")
+            }
+        }
+        return url.lastPathComponent + (store.hasUnsavedChanges ? " •" : "")
+    }
+
     private var statusBar: some View {
         HStack(spacing: 12) {
             // Tag breadcrumb (Dreamweaver tag selector)
@@ -759,10 +883,11 @@ struct SwiftWeaverEditorView: View {
 
             Spacer()
 
-            // Current file
-            Text(store.fileURL?.lastPathComponent ?? "untitled")
+            // Current file (path relative to the project root)
+            Text(currentFileLabel)
                 .font(.system(size: 10, design: .monospaced))
                 .foregroundStyle(.tertiary)
+                .help(store.fileURL?.path ?? "Unsaved document")
 
             // Doc stats
             let src = selectedTab == .html ? store.htmlSource : store.cssSource
@@ -772,9 +897,9 @@ struct SwiftWeaverEditorView: View {
             Text("\(src.utf8.count) bytes")
                 .font(.system(size: 10, design: .monospaced))
                 .foregroundStyle(.tertiary)
-            Text(store.fluidPreview
+            Text(store.previewMode == .fluid
                  ? "fluid (browser)"
-                 : "\(store.canvasWidth)×\(store.canvasHeight)")
+                 : "\(store.canvasWidth)×\(store.canvasHeight) @ \(Int((store.previewScale * 100).rounded()))%")
                 .font(.system(size: 10, design: .monospaced))
                 .foregroundStyle(.tertiary)
         }
@@ -1156,15 +1281,9 @@ struct SwiftWeaverEditorView: View {
     }
 
     private func saveDocument() {
-        if let url = store.fileURL {
-            do {
-                try store.saveDocument(to: url)
-            } catch {
-                exportAlertMessage = "Could not save: \(error.localizedDescription)"
-            }
-        } else {
-            saveDocumentAs()
-        }
+        // The store saves in place or presents a Save panel for untitled files.
+        // Failures are surfaced through store.alertMessage by SwiftWeaverView.
+        store.saveCurrentDocument { _ in }
     }
 
     private func saveDocumentAs() {
@@ -1462,6 +1581,7 @@ struct CodeTextView: NSViewRepresentable {
     @Binding var text: String
     let fontSize: Double
     let language: String
+    let wrapsLines: Bool
     @Binding var pendingInsert: String?
     @Binding var cursorLocation: Int
 
@@ -1481,6 +1601,8 @@ struct CodeTextView: NSViewRepresentable {
         textView.isAutomaticLinkDetectionEnabled = false
         textView.isEditable = true
         textView.isSelectable = true
+        configureWrapping(textView, in: scrollView)
+        context.coordinator.lastWrapsLines = wrapsLines
 
         // Line numbers via line gutters (basic: just set up the text view)
         textView.textContainerInset = NSSize(width: 8, height: 8)
@@ -1515,6 +1637,10 @@ struct CodeTextView: NSViewRepresentable {
                 length: min(sel.length, maxLoc - min(sel.location, maxLoc)))
         }
         textView.font = NSFont.monospacedSystemFont(ofSize: fontSize, weight: .regular)
+        if wrapsLines != context.coordinator.lastWrapsLines {
+            configureWrapping(textView, in: scrollView)
+            context.coordinator.lastWrapsLines = wrapsLines
+        }
 
         // Handle pending snippet insertion at cursor
         if let snippet = pendingInsert {
@@ -1526,6 +1652,22 @@ struct CodeTextView: NSViewRepresentable {
         }
     }
 
+    /// Wrapping keeps long SVG/CSS declarations inside the code pane instead
+    /// of forcing a horizontal scrollbar. NSTextView needs all of these set
+    /// together so the text container follows the scroll view's width.
+    private func configureWrapping(_ textView: NSTextView, in scrollView: NSScrollView) {
+        guard let container = textView.textContainer else { return }
+        container.widthTracksTextView = wrapsLines
+        textView.isHorizontallyResizable = !wrapsLines
+        scrollView.hasHorizontalScroller = !wrapsLines
+        textView.autoresizingMask = wrapsLines ? [.width] : [.width, .height]
+        container.size = wrapsLines
+            ? NSSize(width: max(1, scrollView.contentSize.width - 16),
+                     height: CGFloat.greatestFiniteMagnitude)
+            : NSSize(width: CGFloat.greatestFiniteMagnitude,
+                     height: CGFloat.greatestFiniteMagnitude)
+    }
+
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     class Coordinator: NSObject, NSTextViewDelegate {
@@ -1534,6 +1676,7 @@ struct CodeTextView: NSViewRepresentable {
         /// and on external applications — used by updateNSView to distinguish
         /// user typing (skip) from template/agent writes (apply).
         var lastSyncedText = ""
+        var lastWrapsLines: Bool?
 
         init(_ parent: CodeTextView) {
             self.parent = parent

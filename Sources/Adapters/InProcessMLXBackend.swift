@@ -53,7 +53,14 @@ final class InProcessMLXBackend: GenerationBackend {
             preparedConvo = convo
             images = Self.extractAllImages(from: convo)
         }
-        let wireMessages = Self.toWireMessages(preparedConvo)
+        // Qwen-style .xmlFunction templates render prior assistant tool calls with
+        // `tool_call.arguments|items`, which expects an OBJECT. The OpenAI wire
+        // format stores arguments as a JSON string — if passed through unchanged
+        // the template renders `<function=name></function>` with no parameters,
+        // teaching the model to emit empty `{}` calls in later rounds.
+        let normalizeToolArguments = model.toolCallFormat == .xmlFunction
+        let wireMessages = Self.toWireMessages(
+            preparedConvo, normalizeXMLToolArguments: normalizeToolArguments)
         // Sanitize tool schemas off the main actor before entering the @MainActor
         // generateRound. This JSON round-trip can be slow with many tools and was
         // previously blocking the main thread, causing a spinning beachball.
@@ -79,7 +86,9 @@ final class InProcessMLXBackend: GenerationBackend {
 
     /// Convert `[[String: Any]]` wire messages to `[[String: any Sendable]]` for
     /// the `.messages()` path. Preserves all keys (tool_calls, tool_call_id, etc).
-    private static func toWireMessages(_ convo: [[String: Any]]) -> [[String: any Sendable]] {
+    private static func toWireMessages(
+        _ convo: [[String: Any]], normalizeXMLToolArguments: Bool = false
+    ) -> [[String: any Sendable]] {
         // Swift 6 concurrency: Any is not Sendable. JSON round-trip produces
         // NSString/NSNumber/NSArray/NSDictionary which bridge to Sendable types.
         guard let data = try? JSONSerialization.data(withJSONObject: convo as Any) else { return [] }
@@ -99,7 +108,26 @@ final class InProcessMLXBackend: GenerationBackend {
         return messages.compactMap { msg -> [String: any Sendable]? in
             guard let dict = msg as? [String: Any] else { return nil }
             var out: [String: any Sendable] = [:]
-            for (k, val) in dict { out[k] = bridge(val) }
+            for (k, val) in dict {
+                if normalizeXMLToolArguments, k == "tool_calls", let calls = val as? [Any] {
+                    // Convert each function.arguments JSON string into a native
+                    // dictionary so the model's Jinja template can emit the
+                    // <parameter=...> tags on assistant tool-call history.
+                    out[k] = calls.map { call -> any Sendable in
+                        guard var callDict = call as? [String: Any],
+                              var function = callDict["function"] as? [String: Any],
+                              let argString = function["arguments"] as? String,
+                              let data = argString.data(using: .utf8),
+                              let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+                        else { return bridge(call) }
+                        function["arguments"] = bridge(object)
+                        callDict["function"] = function
+                        return bridge(callDict)
+                    } as [any Sendable]
+                } else {
+                    out[k] = bridge(val)
+                }
+            }
             return out
         }
     }

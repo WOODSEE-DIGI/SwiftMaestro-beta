@@ -446,6 +446,11 @@ final class AgentExecutor: Sendable {
                             ? Self.extractToolCallsFromRawXML(strippedContent, toolSpecs: specsThisRound)
                             : []
                         var effectiveToolCalls = rawToolCalls + rawXMLCalls
+                        // The native XMLFunctionParser can surface a tool name with empty
+                        // arguments when the model emits a variant parameter syntax. Recover
+                        // them from the raw XML in the assistant text before execution.
+                        effectiveToolCalls = Self.recoverEmptyArgsFromRawXML(
+                            in: effectiveToolCalls, from: strippedContent, toolSpecs: specsThisRound)
                         // Fallback: if the model emitted an execute_command call but the
                         // XML parser returned an empty/missing `command` argument, recover
                         // the command from the assistant's text (fenced block, command-like
@@ -848,13 +853,20 @@ final class AgentExecutor: Sendable {
                                         "create_plan": ["plan"],
                                         "edit_plan": ["plan"],
                                         "db_create_base": ["name"],
-                                        "db_create_table": ["base_id", "name"],
-                                        "db_add_field": ["base_id", "table_id", "field_name"],
-                                        "db_add_rows": ["base_id", "table_id", "rows"],
-                                        "db_add_row": ["base_id", "table_id", "row"],
-                                        "db_upsert_rows": ["base_id", "table_id", "rows"],
-                                        "db_list_rows": ["base_id", "table_id"],
-                                        "db_table_schema": ["base_id", "table_id"],
+                                        // Must match the schemas in MaestroTools+Database.swift.
+                                        // The old base_id/table_id/field_name/row spellings
+                                        // made the empty-args nudge teach models to send
+                                        // parameters the tools never accepted.
+                                        "db_create_table": ["base", "name"],
+                                        "db_add_field": ["table", "name", "type"],
+                                        "db_add_rows": ["table", "rows"],
+                                        "db_add_row": ["table", "values"],
+                                        "db_upsert_rows": ["table", "rows"],
+                                        "db_list_rows": ["table"],
+                                        "db_table_schema": ["table"],
+                                        "db_list_tables": ["base"],
+                                        "db_delete_table": ["table"],
+                                        "db_delete_base": ["base"],
                                     ]
                                     return knownRequired[tc.name] ?? []
                                 }()
@@ -1551,6 +1563,29 @@ final class AgentExecutor: Sendable {
               let argsJSON = String(data: argsData, encoding: .utf8)
         else { return nil }
         return RoundToolCall(id: UUID().uuidString, name: functionName, arguments: argsJSON)
+    }
+
+    /// Fill `{}` arguments from an equivalent raw-XML call found in the model's
+    /// text. Qwen 3.8's native parser occasionally surfaces only the function
+    /// name (e.g. when parameters are split across stream chunks or use a
+    /// variant tag form); the regex fallback parses those blocks correctly.
+    private static func recoverEmptyArgsFromRawXML(
+        in calls: [RoundToolCall], from text: String, toolSpecs: [ToolSpec]
+    ) -> [RoundToolCall] {
+        let recovered = extractToolCallsFromRawXML(text, toolSpecs: toolSpecs)
+        guard recovered.contains(where: { $0.arguments != "{}" }) else { return calls }
+        return calls.map { tc in
+            guard tc.arguments.trimmingCharacters(in: .whitespacesAndNewlines) == "{}",
+                  let match = recovered.first(where: {
+                      $0.name == tc.name
+                          && $0.arguments.trimmingCharacters(in: .whitespacesAndNewlines) != "{}"
+                  })
+            else { return tc }
+            var repaired = tc
+            repaired.arguments = match.arguments
+            NSLog("[AGENT] recovered empty args for \(tc.name) from raw XML: \(match.arguments)")
+            return repaired
+        }
     }
 
     /// Recover a shell command from the assistant's text when the XML parser
