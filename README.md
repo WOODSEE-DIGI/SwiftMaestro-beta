@@ -52,14 +52,24 @@ The bigger idea: an open, local-first foundation that grassroots journalists and
 
 ---
 
-## What's New in 1.0.1
+## What's New in 1.0.2
 
-### Fixes
+### SwiftWeaver
 
-- **Duplicate bases/tables prevented**: `db_create_base` and `db_create_table` are now idempotent — creating a base or table that already exists returns the existing one instead of duplicating. A uniqueness guard in the database layer enforces this regardless of caller.
-- **MaestroDB sidebar clarity**: base headers now use a folder icon instead of the table icon, making bases and tables visually distinct.
-- **Markdown rendering hardened**: the chat markdown parser now handles malformed model output — partial table separators (`:--`), header/separator lines mashed together, and stray `**` bold markers on list items and table cells.
-- **Apps panel toolbar fixed**: removed the non-functional Auto view mode; List/Grid/Icons picker no longer overlaps the Keep on Top button.
+- **Folder-based projects**: create a project folder or import an existing folder of HTML files. A project file rail lists nested `.html` files (hidden folders and `node_modules` skipped); selecting a file loads it in place, with a Save/Discard prompt when the current document has unsaved edits. The last project and selected file are restored on launch.
+- **In-place HTML editing**: a file's `<style>` and `<body>` regions are rewritten on save, preserving scripts, meta tags, comments and attributes elsewhere in the document. Canvas dimensions are detected from SVG width/height, viewBox or body CSS, so portrait assets fit correctly.
+- **Preview sizing and wrapping**: Fluid / Fit / Fixed preview modes with zoom controls, and a line-wrap toggle so long markup stays inside the code pane.
+
+### Agents & Tools
+
+- **Empty tool arguments recovered**: Qwen-style native tool calls that surface only a function name now have their arguments repaired from the raw XML before execution.
+- **XML tool-call history normalized**: prior assistant tool calls are converted to object arguments for `.xmlFunction` templates, stopping the model from learning empty `{}` calls.
+- **Database tool parameters corrected**: the empty-args nudge now teaches the parameter names the database tools actually accept.
+
+### Engine & Models
+
+- **GPU watchdog mitigations**: smaller Metal command buffers and 512-token prefill batches avoid "Impacting Interactivity" aborts on large 8-bit models.
+- **Local model discovery at launch**: on-disk models now appear in every picker without first visiting Settings → Models.
 
 See [CHANGELOG.md](CHANGELOG.md) for earlier releases.
 
