@@ -2,6 +2,33 @@
   <img src="Sources/Resources/Assets.xcassets/AppIcon.appiconset/icon_512x512.png" alt="SwiftMaestro icon" width="128" height="128">
 </p>
 
+<p align="center">
+  <img src="Image%20Assets/SwiftMaestro-website-status-2026-12-07.png" alt="Temporary notice: swiftmaestro.com is unavailable during the 1984 hosting incident; latest signed installers are linked below" width="100%">
+</p>
+
+## Download the latest installer — SwiftMaestro 1.0.2
+
+While `swiftmaestro.com` is unavailable during the 1984 hosting incident, the signed installers are available directly from Onidel:
+
+- **[Full installer — `SwiftMaestro-1.0.2-full.pkg` (~43 GB)](https://s3.ap-southeast-2.onidel.cloud/swiftmaestro-releases/SwiftMaestro-1.0.2-full.pkg)** — app plus the default local models. Best for Macs with 32 GB+ memory and plenty of free disk space.
+- **[Light installer — `SwiftMaestro-1.0.2-light.pkg` (~18 GB)](https://s3.ap-southeast-2.onidel.cloud/swiftmaestro-releases/SwiftMaestro-1.0.2-light.pkg)** — app plus WhisperKit; add a model source in Settings → Models after install.
+
+Requires macOS 14+ on Apple Silicon. Both packages are Developer ID signed. Sparkle auto-updates continue to work normally from the Onidel appcast.
+
+[Release notes (full)](https://s3.ap-southeast-2.onidel.cloud/swiftmaestro-releases/SwiftMaestro-1.0.2-full.md) · [Release notes (light)](https://s3.ap-southeast-2.onidel.cloud/swiftmaestro-releases/SwiftMaestro-1.0.2-light.md) · [All changes in CHANGELOG.md](CHANGELOG.md) · [Sparkle ZIP](https://s3.ap-southeast-2.onidel.cloud/swiftmaestro-releases/SwiftMaestro-1.0.2-full.zip)
+
+<details>
+<summary>SHA-256 checksums</summary>
+
+```
+SwiftMaestro-1.0.2-full.pkg  cf7adfd993f054cc6df8800dda5ff87f2f4449cae55b52e2095e55edea2ab3bb
+SwiftMaestro-1.0.2-light.pkg  0e3b0283eab6e6c602d113b60829b27e6a2da0f3c430354d350b862c1b84376f
+```
+
+</details>
+
+---
+
 # SwiftMaestro
 
 What is SwiftMaestro? SM is our answer to the Broligarchy & Silicon Valley greed. Sm is born as an application that is very similar to your operating system MacOS; it has over a dozen apps bundled inside all included for free to allow you the freedom to cut ties with software that bills you every month. Apps cover Accounting, Word & spreadsheets & databases, html website building, RSS feed reader, Digital Asset Management DAM and many more. Each application is interconnected, and the built-in Maestro Chat Agent can help you work across them — for example, building a database from a local or online dataset — only when you ask it to.
@@ -420,9 +447,12 @@ Reactive pub/sub message broker for agent-to-agent communication. Persistent pol
 - Disk space and RAM scale with the model you choose (see [Models](#models)).
 
 ## Install (beta)
-1. Download **[SwiftMaestro-0.5.5.dmg](https://swiftmaestro.com/download.html)** from the SwiftMaestro website.
-2. Open the `.dmg` and drag **SwiftMaestro** to **Applications**.
-3. Launch it. Because it's Developer ID signed, it opens cleanly on first launch.
+
+SwiftMaestro is distributed as a signed `.pkg` installer. While `swiftmaestro.com` is unavailable during the 1984 hosting incident, download the latest installer directly from Onidel:
+
+1. Download the **[Full .pkg (~43 GB)](https://s3.ap-southeast-2.onidel.cloud/swiftmaestro-releases/SwiftMaestro-1.0.2-full.pkg)** or the **[Light .pkg (~18 GB)](https://s3.ap-southeast-2.onidel.cloud/swiftmaestro-releases/SwiftMaestro-1.0.2-light.pkg)**.
+2. Open the `.pkg` and follow the installer prompts.
+3. Launch SwiftMaestro. The package is Developer ID signed for Apple Silicon.
 
 On first launch a guided onboarding walks you through picking and downloading a language model. A separate one-time setup dialog installs the speech recognition model (~3 GB) when you first use the microphone.
 
@@ -581,7 +611,7 @@ See [`RELEASE.md`](RELEASE.md) for the single canonical release runbook.
 
 ## Privacy & distribution
 - No telemetry, analytics, or data collection. All inference is local.
-- Not sandboxed (distributed outside the App Store) so it can integrate with the system; it ships with hardened runtime and is notarized.
+- Not sandboxed (distributed outside the App Store) so it can integrate with the system; it is Developer ID signed with hardened runtime. Beta builds are not notarized.
 - Secrets are stored only in the macOS Keychain.
 
 ## License
