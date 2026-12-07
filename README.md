@@ -3,8 +3,10 @@
 </p>
 
 <p align="center">
-  <img src="Image%20Assets/SwiftMaestro-website-status-2026-12-07.png" alt="Temporary notice: swiftmaestro.com is unavailable during the 1984 hosting incident; latest signed installers are linked below" width="100%">
+  <img src="Image%20Assets/SwiftMaestro-website-status-2026-12-07.png" alt="SwiftMaestro.com is temporarily down. Our hosting provider has been dealing with an ongoing cyber security incident for over 2 weeks now. Latest signed builds are available directly from Onidel below." width="100%">
 </p>
+
+> **Our website, SwiftMaestro.com, is temporarily down.** Our hosting provider has been dealing with an ongoing cyber security incident for over 2 weeks now. The latest signed installers are linked directly below. Until our access is restored, we will be posting all links for packages here, along with all updates.
 
 ## Download the latest installer — SwiftMaestro 1.0.2
 
