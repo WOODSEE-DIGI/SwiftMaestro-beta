@@ -3,19 +3,19 @@
 </p>
 
 <p align="center">
-  <img src="Image%20Assets/SwiftMaestro-website-status-2026-12-07.png" alt="SwiftMaestro.com is temporarily down. Our hosting provider has been dealing with an ongoing cyber security incident for over 2 weeks now. Latest signed builds are available directly from Onidel below." width="100%">
+  <img src="Image%20Assets/SwiftMaestro-website-status-2026-12-07.png" alt="SwiftMaestro.com is temporarily down. Our hosting provider has been dealing with an ongoing cyber security incident for over 2 weeks now. Latest signed builds are linked directly below." width="100%">
 </p>
 
 > **Our website, SwiftMaestro.com, is temporarily down.** Our hosting provider has been dealing with an ongoing cyber security incident for over 2 weeks now. The latest signed installers are linked directly below. Until our access is restored, we will be posting all links for packages here, along with all updates.
 
 ## Download the latest installer — SwiftMaestro 1.0.2
 
-While `swiftmaestro.com` is unavailable during the 1984 hosting incident, the signed installers are available directly from Onidel:
+While `swiftmaestro.com` is unavailable during the hosting incident, the signed installers are linked directly below:
 
 - **[Full installer — `SwiftMaestro-1.0.2-full.pkg` (~43 GB)](https://s3.ap-southeast-2.onidel.cloud/swiftmaestro-releases/SwiftMaestro-1.0.2-full.pkg)** — app plus the default local models. Best for Macs with 32 GB+ memory and plenty of free disk space.
 - **[Light installer — `SwiftMaestro-1.0.2-light.pkg` (~18 GB)](https://s3.ap-southeast-2.onidel.cloud/swiftmaestro-releases/SwiftMaestro-1.0.2-light.pkg)** — app plus WhisperKit; add a model source in Settings → Models after install.
 
-Requires macOS 14+ on Apple Silicon. Both packages are Developer ID signed. Sparkle auto-updates continue to work normally from the Onidel appcast.
+Requires macOS 14+ on Apple Silicon. Both packages are Developer ID signed. Sparkle auto-updates continue to work normally.
 
 [Release notes (full)](https://s3.ap-southeast-2.onidel.cloud/swiftmaestro-releases/SwiftMaestro-1.0.2-full.md) · [Release notes (light)](https://s3.ap-southeast-2.onidel.cloud/swiftmaestro-releases/SwiftMaestro-1.0.2-light.md) · [All changes in CHANGELOG.md](CHANGELOG.md) · [Sparkle ZIP](https://s3.ap-southeast-2.onidel.cloud/swiftmaestro-releases/SwiftMaestro-1.0.2-full.zip)
 
@@ -450,7 +450,7 @@ Reactive pub/sub message broker for agent-to-agent communication. Persistent pol
 
 ## Install (beta)
 
-SwiftMaestro is distributed as a signed `.pkg` installer. While `swiftmaestro.com` is unavailable during the 1984 hosting incident, download the latest installer directly from Onidel:
+SwiftMaestro is distributed as a signed `.pkg` installer. While `swiftmaestro.com` is unavailable during the hosting incident, download the latest installer from the links at the top of this README:
 
 1. Download the **[Full .pkg (~43 GB)](https://s3.ap-southeast-2.onidel.cloud/swiftmaestro-releases/SwiftMaestro-1.0.2-full.pkg)** or the **[Light .pkg (~18 GB)](https://s3.ap-southeast-2.onidel.cloud/swiftmaestro-releases/SwiftMaestro-1.0.2-light.pkg)**.
 2. Open the `.pkg` and follow the installer prompts.
