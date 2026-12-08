@@ -314,7 +314,7 @@ final class FloatingWindowFrameStore {
 
     // MARK: - Displays
 
-    private static func screenID(of screen: NSScreen) -> UInt32 {
+    static func screenID(of screen: NSScreen) -> UInt32 {
         // `NSScreenNumber` is the AppKit device-description key holding the
         // screen's `CGDirectDisplayID`. Built from the raw string because the
         // typed-enum static member isn't visible to this target.
@@ -504,6 +504,89 @@ struct WindowFrameConfigurator: NSViewRepresentable {
 
         private func applySavedFrame(to window: NSWindow, key: String, kind: WorkspacePanelKind) {
             _ = FloatingWindowFrameStore.shared.apply(to: window, key: key, kind: kind)
+        }
+    }
+}
+
+// MARK: - Move all windows to one display
+//
+// macOS's built-in "Move Window to Display" only acts on the key window, so
+// SwiftMaestro's floating panels used to be left behind on the old monitor.
+// This is the explicit Window-menu counterpart: one action moves the Agents
+// window plus every open chat / plan / workspace / floating panel together,
+// preserving each window's relative position on the source display.
+
+/// A display offered in the Window menu.
+struct WindowDisplayOption: Identifiable {
+    let id: UInt32
+    let name: String
+    let screen: NSScreen
+}
+
+@MainActor
+enum WindowDisplayMover {
+
+    static var displays: [WindowDisplayOption] {
+        NSScreen.screens.map { screen in
+            let id = FloatingWindowFrameStore.screenID(of: screen)
+            let name = screen.localizedName
+            return WindowDisplayOption(
+                id: id,
+                name: name.isEmpty ? "Display \(id)" : name,
+                screen: screen
+            )
+        }
+    }
+
+    /// Real SwiftMaestro windows that should follow a bulk move. Deliberately
+    /// broader than `FloatingWindowFrameStore`'s identifier prefix: plans,
+    /// agent chats and per-chat floating panels have no stored frame key.
+    private static var movableWindows: [NSWindow] {
+        NSApp.windows.filter { window in
+            guard window.isVisible, window.sheetParent == nil else { return false }
+            // Panels (including the Quick Look and clipper hosts) are not
+            // part of the workspace window set.
+            guard !(window is NSPanel) else { return false }
+            // Excludes the 1x1 borderless WebClipper host and menu chrome.
+            guard window.styleMask.contains(.titled),
+                  window.frame.width >= 80, window.frame.height >= 60 else { return false }
+            // Normal windows and pinned panels (.floating) are in scope;
+            // status-bar / screen-saver windows are not.
+            return window.level.rawValue <= NSWindow.Level.floating.rawValue
+        }
+    }
+
+    /// Move every SwiftMaestro window from its current display onto `screen`,
+    /// keeping relative layout and clamping oversized/overflowing frames into
+    /// the destination's visible area. The existing `didMoveNotification`
+    /// observers persist the new frames and screen ids for tagged panels.
+    static func moveAll(to screen: NSScreen) {
+        let windows = movableWindows
+        guard !windows.isEmpty else { return }
+
+        // The Agents window is the anchor when it is key; otherwise use the
+        // main window, then any window's own screen. Menu windows are not
+        // suitable anchors, hence mainWindow before keyWindow.
+        let source = NSApp.mainWindow?.screen
+            ?? NSApp.keyWindow?.screen
+            ?? windows.first?.screen
+            ?? NSScreen.main
+
+        let destination = screen.visibleFrame
+        for window in windows {
+            var frame = window.frame
+            if let source, source !== screen {
+                let origin = source.visibleFrame
+                frame.origin.x += destination.minX - origin.minX
+                frame.origin.y += destination.minY - origin.minY
+            }
+            frame.size.width = min(frame.size.width, destination.width)
+            frame.size.height = min(frame.size.height, destination.height)
+            frame.origin.x = min(max(frame.origin.x, destination.minX),
+                                 destination.maxX - frame.size.width)
+            frame.origin.y = min(max(frame.origin.y, destination.minY),
+                                 destination.maxY - frame.size.height)
+            window.setFrame(frame, display: true, animate: true)
         }
     }
 }

@@ -109,10 +109,12 @@ extension MaestroTools {
                 "Open a URL in the internal browser. This opens a NEW tab AND navigates to the URL "
                 + "in one step — you do NOT need a separate navigate call afterwards. If that URL is "
                 + "already open, the existing tab is focused and returned (no duplicate is created). "
-                + "IMPORTANT: only open URLs from a real source — the user's request, or links returned "
-                + "by browser_links / browser_read / web_search. NEVER invent or guess a URL; invented "
-                + "URLs almost always 404. Returns the tab_id and warns if the page is a dead link. "
-                + "Pass background=true to open without switching focus.",
+                + "IMPORTANT: only open URLs from a real source — the user's request, links returned "
+                + "by browser_links / browser_read / web_search, or a canonical profile URL built by "
+                + "open_platform_profile. NEVER invent or guess a URL by hand; invented URLs almost "
+                + "always 404. If you already have a username + platform, call open_platform_profile "
+                + "instead of constructing a URL yourself. Returns the tab_id and warns if the page "
+                + "is a dead link. Pass background=true to open without switching focus.",
                 properties: [
                     "url": ["type": "string", "description": "URL to open and navigate to (https:// added if missing)"],
                     "background": ["type": "boolean", "description": "Open without focusing the tab (default false)"],
@@ -289,7 +291,7 @@ extension MaestroTools {
 
     /// Resolve a tab from an optional tab_id string, falling back to the active tab.
     @MainActor
-    private static func resolveTab(_ tabID: String?, in store: WebBrowserStore) -> BrowserTab? {
+    static func resolveTab(_ tabID: String?, in store: WebBrowserStore) -> BrowserTab? {
         if let id = agentUUID(tabID), let tab = store.tabs.first(where: { $0.id == id }) {
             return tab
         }
@@ -439,7 +441,7 @@ extension MaestroTools {
     /// empty shell. Poll until real content appears (or the timeout elapses).
     /// No-op for non-WebKit tabs.
     @MainActor
-    private static func waitForRenderedContent(_ tab: BrowserTab, timeout: TimeInterval = 4) async {
+    static func waitForRenderedContent(_ tab: BrowserTab, timeout: TimeInterval = 4) async {
         guard tab.engineType == .webKit else { return }
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
@@ -534,6 +536,21 @@ extension MaestroTools {
         }
         let background = args?.background?.value ?? false
         let privateTab = args?.private_tab?.value ?? false
+        return await openBrowserURL(
+            urlString, rawURL: rawURL, background: background, privateTab: privateTab)
+    }
+
+    /// Shared browser-opening path for `browser_open` and deterministic tools
+    /// such as `open_platform_profile`. Tab reuse, panel surfacing, navigation
+    /// waiting and dead-link/CAPTCHA detection stay identical for both, so a
+    /// canonical profile URL behaves exactly like a manually opened URL.
+    @MainActor
+    static func openBrowserURL(
+        _ urlString: String,
+        rawURL: String? = nil,
+        background: Bool,
+        privateTab: Bool = false
+    ) async -> String {
         let store = WebBrowserStore.shared
         // Snapshot existing tab ids so we can tell whether we reused one below.
         let tabIDsBefore = Set(store.tabs.map { $0.id })
@@ -570,7 +587,7 @@ extension MaestroTools {
             "background": background,
         ]
         if privateTab { result["private"] = true }
-        if urlString != rawURL { result["sanitized_url"] = true }
+        if let rawURL, urlString != rawURL { result["sanitized_url"] = true }
         if reusedExisting {
             result["reused_existing"] = true
             result["note"] = "This URL is already open in a tab — reused it instead of opening a "

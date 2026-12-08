@@ -84,18 +84,29 @@ struct AppsSettingsTab: View {
                     }
                 }
 
-                if !CraftAppCatalog.launcherApps.isEmpty {
+                if !CraftAppCatalog.apps.isEmpty {
                     GroupBox {
                         VStack(alignment: .leading, spacing: 6) {
-                            ForEach(CraftAppCatalog.launcherApps) { app in
+                            ForEach(CraftAppCatalog.apps) { app in
                                 HStack(spacing: 10) {
                                     Toggle(app.name, isOn: enablement.craftBinding(for: app.id))
                                         .toggleStyle(.switch)
                                         .disabled(!enablement.craftSectionEnabled)
                                     Spacer()
-                                    Text(CraftAppCatalog.versions[app.id]?.version ?? "")
+                                    if CraftAppInstallService.shared.isInstalled(app) {
+                                        Text("Installed")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    } else {
+                                        Button("Install via ArtCraft") {
+                                            if let url = URL(string: "https://getartcraft.com") {
+                                                NSWorkspace.shared.open(url)
+                                            }
+                                        }
+                                        .buttonStyle(.link)
                                         .font(.caption)
-                                        .foregroundStyle(.secondary)
+                                        .help("Open getartcraft.com to install \(app.name)")
+                                    }
                                     if CraftAppInstallService.shared.installedGUIAppURL(for: app) != nil {
                                         Button {
                                             CraftAppLauncher.shared.launch(app)

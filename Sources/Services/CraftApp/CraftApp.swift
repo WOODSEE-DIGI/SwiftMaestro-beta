@@ -2,24 +2,19 @@ import Foundation
 
 // MARK: - ArtCraft Crafting Apps — models
 //
-// SwiftMaestro ships the ArtCraft team's open-source "Crafting Apps"
-// (https://getartcraft.com) as bundled payloads: a `*-cli` binary per app for
-// headless / MCP use, and the desktop .app for interactive editing from
-// MaestroDAM. Two JSON documents describe the payload:
+// SwiftMaestro controls the ArtCraft team's open-source "Crafting Apps"
+// (https://getartcraft.com) when the user installs them. It no longer ships
+// the 6.5 GB payload: the authored `craft-apps-manifest.json` describes the
+// apps, their MCP args and file-type routing, and the launcher/MCP code
+// resolves a user-installed desktop app and its CLI via LaunchServices.
 //
-//  * `craft-apps-manifest.json` — authored, version-controlled, ships inside
-//    the app bundle (Sources/Resources/). Static configuration: which apps
-//    exist, their MCP args, which file types they handle, defaults.
-//  * `craft-apps-versions.json` — written by `scripts/fetch-craft-apps.sh`
-//    next to the downloaded payloads (BundledCraftApps/, gitignored). Runtime
-//    facts: fetched release tag, resolved CLI executable name (asset naming
-//    differs between apps — pdfcraft releases ship `printcraft-cli`), the
-//    .app bundle name, SHA-256, MCP support probe result, scan timestamp.
+// `craft-apps-versions.json` is still read when an older install's staged
+// payload exists, for backwards compatibility; it is no longer required.
 //
 // Attribution: see the `attribution` string in the manifest, surfaced in
-// Settings and shipped as a notice. The ArtCraft name/logos are trademarks of
-// the ArtCraft Team used only inside their official builds; we redistribute
-// those builds unmodified.
+// Settings. The ArtCraft name/logos are trademarks of the ArtCraft Team used
+// only to identify their official builds; SwiftMaestro is not affiliated with
+// or endorsed by ArtCraft.
 
 /// One Craft app as described by the authored manifest.
 struct CraftApp: Codable, Identifiable, Sendable, Hashable {
@@ -91,11 +86,19 @@ enum CraftAppCatalog {
     /// All configured apps, manifest order.
     static var apps: [CraftApp] { manifest?.apps ?? [] }
 
-    /// Apps eligible for the launcher's "ArtCraft Apps" section and the
-    /// Settings → Apps list: everything the fetch script has staged a
-    /// verified release for. Apps with no releases (cadcraft) stay hidden.
+    /// Apps eligible for the Apps panel: only ones actually installed and
+    /// usable right now. The full manifest is still used for MCP registration
+    /// and for the Settings install/discovery list.
     static var launcherApps: [CraftApp] {
-        apps.filter { versions[$0.id] != nil }
+        let candidates = versions.isEmpty ? apps : apps.filter { versions[$0.id] != nil }
+        return candidates.filter { CraftAppInstallService.shared.isInstalled($0) }
+    }
+
+    /// Expected CLI filename for a manually installed app. Release asset names
+    /// are inconsistent (pdfcraft ships `printcraft-cli`), so this is only a
+    /// first guess — the installer also probes Contents/MacOS for a `*cli` binary.
+    static func defaultCLIName(for app: CraftApp) -> String {
+        app.id == "pdfcraft" ? "printcraft-cli" : "\(app.id)-cli"
     }
 
     /// Attribution notice for Settings / About.
@@ -107,10 +110,19 @@ enum CraftAppCatalog {
         Bundle.main.resourceURL?.appendingPathComponent("craft-apps", isDirectory: true)
     }
 
-    /// Authored defaults for one app's fetched-version record — used before
-    /// the fetch script has ever run (everything optional collapses to nil).
+    /// Version record for one app. Falls back to manifest-derived defaults
+    /// when no bundled payload exists, so MCP registration and launcher rows
+    /// work with a manually installed app.
     static func fetchedVersion(for app: CraftApp) -> CraftAppVersion? {
-        versions[app.id]
+        if let recorded = versions[app.id] { return recorded }
+        return CraftAppVersion(
+            version: "manual",
+            cliExecutable: defaultCLIName(for: app),
+            guiApp: nil,
+            sha256: nil,
+            mcpSupported: app.mcpArgs.isEmpty ? false : true,
+            verifiedAt: nil
+        )
     }
 
     /// Parsed `craft-apps-versions.json` from the bundle payload (cached).

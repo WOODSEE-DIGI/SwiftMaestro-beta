@@ -18,6 +18,8 @@ struct OSINTProfileView: View {
     @State private var creatingProfile = false
     @State private var newProfileName = ""
     @State private var viewMode: OSINTProfileViewMode = .list
+    @State private var seedTypeRaw: String = OSINTEntityType.name.rawValue
+    @State private var seedValue = ""
 
     private var profile: OSINTProfile {
         store.profile(for: agentId)
@@ -70,6 +72,10 @@ struct OSINTProfileView: View {
                 OSINTGraphView(profiles: profiles)
             } else {
                 filterBar
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                Divider()
+                seedEntryRow
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
                 Divider()
@@ -127,7 +133,7 @@ struct OSINTProfileView: View {
                     .buttonStyle(.borderless)
                     .controlSize(.small)
                 } else {
-                    Text(profile.subjectName?.isEmpty == false ? profile.subjectName! : "OSINT Profile")
+                    Text(profile.subjectName?.isEmpty == false ? profile.subjectName! : "Blank OSINT Profile")
                         .font(.headline)
                         .lineLimit(1)
                     Button {
@@ -140,6 +146,7 @@ struct OSINTProfileView: View {
                     .buttonStyle(.plain)
                     .help("Edit subject name")
                     profileMenu
+                    subjectKindMenu
                 }
                 Spacer()
                 let accepted = profile.findings.filter { $0.verificationStatus == .accepted }.count
@@ -225,11 +232,11 @@ struct OSINTProfileView: View {
         Button {
             store.clear(for: agentId)
         } label: {
-            Label("Clear", systemImage: "trash")
+            Label("Clear findings", systemImage: "trash")
                 .font(.caption)
         }
         .buttonStyle(.plain)
-        .help("Clear all profile findings")
+        .help("Clear all profile findings (chat history is separate)")
     }
 
     private var clearIconButton: some View {
@@ -240,7 +247,7 @@ struct OSINTProfileView: View {
                 .font(.caption)
         }
         .buttonStyle(.plain)
-        .help("Clear all profile findings")
+        .help("Clear all profile findings (chat history is separate)")
     }
 
     // MARK: - Findings List
@@ -268,10 +275,12 @@ struct OSINTProfileView: View {
             Image(systemName: "person.crop.rectangle.stack")
                 .font(.system(size: 36))
                 .foregroundStyle(.secondary.opacity(0.5))
-            Text("No profile findings yet")
+            Text("Blank profile — start with what you know")
                 .font(.headline)
                 .foregroundStyle(.secondary)
-            Text("The OSINT agent will record discoveries here as cards for you to review.")
+            Text("Add any details you already have above. They become trusted facts the agent "
+                + "builds on; new discoveries will appear here as cards for you to review. "
+                + "Works for people and organisations.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -279,6 +288,74 @@ struct OSINTProfileView: View {
             Spacer()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var subjectKindMenu: some View {
+        Menu {
+            ForEach(OSINTSubjectKind.allCases, id: \.rawValue) { kind in
+                Button {
+                    store.setSubjectKind(kind, for: agentId)
+                    switch kind {
+                    case .person: seedTypeRaw = OSINTEntityType.name.rawValue
+                    case .organization, .company, .cooperative, .religiousGroup, .politicalGroup:
+                        seedTypeRaw = OSINTEntityType.organization.rawValue
+                    case .charity: seedTypeRaw = OSINTEntityType.other.rawValue
+                    case .unspecified: break
+                    }
+                } label: {
+                    Label(kind.displayName, systemImage: kind.icon)
+                }
+            }
+        } label: {
+            Image(systemName: profile.subjectKind.icon)
+                .font(.caption)
+        }
+        .menuStyle(.borderlessButton)
+        .help("Subject type: \(profile.subjectKind.displayName). Works for people and organisations.")
+    }
+
+    /// The investigator's half of the two-way profile: type a known detail and
+    /// it is stored as an accepted seed the OSINT agent will use immediately.
+    private var seedEntryRow: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("Add what you know")
+                    .font(.caption.weight(.semibold))
+                Spacer()
+                Text("Trusted by the agent")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+            HStack(spacing: 6) {
+                Picker("Type", selection: $seedTypeRaw) {
+                    ForEach(OSINTEntityType.allCases, id: \.rawValue) { type in
+                        Text(type.displayName).tag(type.rawValue)
+                    }
+                }
+                .pickerStyle(.menu)
+                .frame(maxWidth: 112)
+                TextField("Username, email, name, organisation…", text: $seedValue)
+                    .textFieldStyle(.roundedBorder)
+                    .onSubmit { addSeed() }
+                Button { addSeed() } label: {
+                    Image(systemName: "plus.circle.fill")
+                }
+                .buttonStyle(.plain)
+                .disabled(seedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .help("Add to profile")
+            }
+        }
+    }
+
+    private func addSeed() {
+        let value = seedValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.isEmpty,
+              let type = OSINTEntityType(rawValue: seedTypeRaw) else { return }
+        store.addUserSeed(entityType: type, value: value, for: agentId)
+        seedValue = ""
+        // Make sure the new seed is visible even if a filter was active.
+        selectedFilterRaw = "all"
+        selectedTypeRaw = "all"
     }
 
     private func updateSubjectName() {
@@ -426,6 +503,11 @@ private struct FindingCard: View {
             Text(finding.source)
                 .font(.caption2)
                 .lineLimit(1)
+            if finding.source == OSINTProfileFinding.userProvidedSource {
+                Text("From you")
+                    .font(.caption2)
+                    .foregroundStyle(theme.accent)
+            }
             if let urlString = finding.sourceURL, let url = URL(string: urlString) {
                 Link(destination: url) {
                     Image(systemName: "arrow.up.right.square")

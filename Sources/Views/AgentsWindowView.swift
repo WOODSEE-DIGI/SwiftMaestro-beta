@@ -179,6 +179,12 @@ struct AgentsWindowView: View {
             Task {
                 try? await Task.sleep(for: .seconds(1))
                 for kind in layout.floatingPanels where kind != .agents {
+                    // Never restore an agent-chat tile whose UUID no longer
+                    // resolves: it would show a stale window whose header can
+                    // clear a different VM than the one on screen.
+                    if case .agentChat(let id) = kind, workspace.agent(id: id) == nil {
+                        continue
+                    }
                     openWindow(id: "workspace-panel-window", value: WorkspacePanelWindowID(kind: kind))
                 }
             }
@@ -533,6 +539,11 @@ struct AgentsWindowView: View {
         // memory_search doesn't pay the (multi-minute) full-store build on the
         // caller's critical path.
         await MemorySearchService.shared.warm()
+        // Warm-start the Australian lobbying seed index in the background.
+        // Staleness is checked by the store; this never blocks first render.
+        Task.detached(priority: .utility) {
+            try? await AULobbySeedStore.shared.refreshIfStale()
+        }
         // First-run dependency installation. Heavy synchronous work runs OFF
         // the main thread — no beachball — while the setup progress sheet
         // names each item live.
@@ -552,14 +563,9 @@ struct AgentsWindowView: View {
         // If bundled servers were installed, update the saved MCP server list
         // so their resolved paths are used instead of the hardcoded defaults.
         await MCPServerBundleService.shared.applyBundledServersIfNeeded()
-        // Install the ArtCraft Crafting Apps payload and register their MCP
-        // servers — must happen before startEnabledServers() below so the
-        // agent's first turn can use them.
-        do {
-            try CraftAppInstallService.shared.installIfNeeded()
-        } catch {
-            NSLog("[SwiftMaestroApp] Craft app installation failed: %@", error.localizedDescription)
-        }
+        // Find user-installed ArtCraft apps and register their MCP servers —
+        // must happen before startEnabledServers() below so the agent's first
+        // turn can use them. No bundled payload is installed at build time.
         await CraftAppInstallService.shared.registerMCPEntriesIfNeeded()
         // Install the default bundled model from the app bundle into the
         // canonical <model-directory>/models/ root.

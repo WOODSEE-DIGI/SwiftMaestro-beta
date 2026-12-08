@@ -1010,6 +1010,9 @@ class ChatViewModel: ObservableObject {
         generateTask?.cancel()
         PermissionRequestStore.shared.cancelAll()
         currentActivity = nil
+        // Invalidate any in-flight delegation so its completion cannot write
+        // the old messages back into this freshly cleared chat.
+        ChatViewModelCache.shared.invalidateHistory(for: agent.id)
         ChatHistoryStore.clear(agentId: agent.id)
         // Empty first so the UI clears immediately even if rebuilding the
         // system prompt below ever stalls (rule-file reads, network mounts).
@@ -1388,8 +1391,9 @@ class ChatViewModel: ObservableObject {
         if let subjectName = profile.subjectName, !subjectName.isEmpty {
             lines.append("Active subject: \(subjectName)")
         } else {
-            lines.append("Active profile id: \(profile.id.uuidString)")
+            lines.append("Active profile id: \(profile.id.uuidString) (blank profile — fill in what you know)")
         }
+        lines.append("Subject type: \(profile.subjectKind.displayName). Profiles may describe a person or an organisation.")
         if allProfiles.count > 1 {
             lines.append("Other saved profiles: \(allProfiles.count - 1). Use list_osint_profiles / switch_osint_profile if you need a different subject.")
         }
@@ -1398,7 +1402,10 @@ class ChatViewModel: ObservableObject {
             for finding in accepted {
                 let label = finding.label.map { " — \($0)" } ?? ""
                 let source = finding.source.isEmpty ? "" : " [source: \(finding.source)]"
-                lines.append("- [\(finding.entityType.displayName)] \(finding.value)\(label)\(source)")
+                let origin = finding.source == OSINTProfileFinding.userProvidedSource
+                    ? " [provided by investigator — treat as established fact]"
+                    : ""
+                lines.append("- [\(finding.entityType.displayName)] \(finding.value)\(label)\(source)\(origin)")
             }
         }
         if !rejected.isEmpty {
@@ -1409,7 +1416,7 @@ class ChatViewModel: ObservableObject {
             }
         }
         if accepted.isEmpty && rejected.isEmpty {
-            lines.append("No reviewed findings yet. Record discoveries with add_profile_finding and the investigator will review them.")
+            lines.append("No reviewed findings yet. The investigator can type known facts directly into the Profile panel (they arrive as ACCEPTED); record discoveries with add_profile_finding for review.")
         }
         lines.append("═══ END ACTIVE PROFILE ═══")
         return lines.joined(separator: "\n") + "\n"

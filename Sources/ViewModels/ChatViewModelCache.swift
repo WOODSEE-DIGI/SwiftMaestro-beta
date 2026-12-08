@@ -10,6 +10,22 @@ final class ChatViewModelCache {
     private var byID: [UUID: ChatViewModel] = [:]
     private var visionProxyService: VisionProxyService?
 
+    /// Bumped whenever an agent's chat is cleared. A delegation captures the
+    /// epoch before it starts and refuses to write/reload a pre-clear snapshot
+    /// when the epoch changes — otherwise a long OSINT run can resurrect the
+    /// conversation the investigator just cleared.
+    private var historyEpochs: [UUID: UInt64] = [:]
+
+    func currentHistoryEpoch(for agentID: UUID) -> UInt64 {
+        historyEpochs[agentID] ?? 0
+    }
+
+    func invalidateHistory(for agentID: UUID) {
+        historyEpochs[agentID, default: 0] &+= 1
+        tokenBuffers[agentID] = ""
+        lastFlushTimes[agentID] = nil
+    }
+
     /// The single shared cache for the whole process.
     ///
     /// This MUST be a non-optional lazily-initialized singleton. The previous
@@ -50,6 +66,12 @@ final class ChatViewModelCache {
             visionProxyService: visionProxyService ?? VisionProxyService())
         byID[agent.id] = vm
         return vm
+    }
+
+    /// Return an already-cached view-model WITHOUT minting a new one. Used by
+    /// Clear Chat so it can clear the exact VM a restored window is showing.
+    func existingViewModel(for agentID: UUID) -> ChatViewModel? {
+        byID[agentID]
     }
 
     /// Drop a cached view-model (e.g. after archiving its agent).

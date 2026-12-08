@@ -38,7 +38,7 @@
 
 - **Apps launcher refresh**: new Auto/List/Grid/Icons modes, a header view-mode picker, and dynamic grid layout.
 - **Duplicate + button removed**: only the toolbar + remains for creating new project agents.
-- **Craft apps catalog updated**: SwiftMaestro now ships all 17 official ArtCraft Crafting Apps.
+- **Craft apps catalog updated**: SwiftMaestro supports all 17 official ArtCraft Crafting Apps. Install them via ArtCraft and their MCP tools connect automatically; no apps are bundled in the installer.
 
 ## OSINT & DAM
 

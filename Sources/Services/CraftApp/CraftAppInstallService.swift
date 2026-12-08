@@ -107,25 +107,51 @@ final class CraftAppInstallService: @unchecked Sendable {
             .appendingPathComponent("craft-apps/\(app.id)", isDirectory: true)
     }
 
-    /// Absolute path of the installed CLI, or nil when absent.
+    /// Absolute path of the CLI: a user-installed app first, then an old
+    /// staged copy kept only as backwards compatibility for existing setups.
     func installedCLIPath(for app: CraftApp) -> String? {
+        if let system = systemCLIPath(for: app) { return system }
         let dir = installDir(for: app)
-        guard let cli = resolvedCLIExecutable(for: app, in: dir) else { return nil }
-        return fm.isExecutableFile(atPath: cli) ? cli : nil
+        if let staged = resolvedCLIExecutable(for: app, in: dir),
+           fm.isExecutableFile(atPath: staged) { return staged }
+        return nil
     }
 
-    /// Absolute URL of the installed desktop app: first our own copy under
-    /// Application Support, then a user-installed copy resolved by bundle id
-    /// (someone may have installed the official DMG in /Applications), then
-    /// the bundle payload itself (a launch that races the install step).
-    func installedGUIAppURL(for app: CraftApp) -> URL? {
-        let dir = installDir(for: app)
-        let contents = (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
-        if let bundled = contents.first(where: { $0.pathExtension == "app" }) {
-            return bundled
+    /// Find the MCP CLI inside a /Applications copy resolved by bundle id.
+    private func systemCLIPath(for app: CraftApp) -> String? {
+        guard let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.bundleID) else {
+            return nil
         }
+        let macos = appURL.appendingPathComponent("Contents/MacOS", isDirectory: true)
+        let preferred = [
+            CraftAppCatalog.versions[app.id]?.cliExecutable,
+            CraftAppCatalog.defaultCLIName(for: app),
+        ].compactMap { $0 }
+        for name in preferred {
+            let path = macos.appendingPathComponent(name).path
+            if fm.isExecutableFile(atPath: path), isMachOBinary(at: path) { return path }
+        }
+        // Fall back to the sole executable whose name contains "cli" so
+        // renamed release assets still work.
+        let contents = (try? fm.contentsOfDirectory(atPath: macos.path)) ?? []
+        let candidates = contents.filter { item in
+            guard item.localizedLowercase.contains("cli") else { return false }
+            let path = macos.appendingPathComponent(item).path
+            return fm.isExecutableFile(atPath: path) && isMachOBinary(at: path)
+        }
+        return candidates.count == 1 ? macos.appendingPathComponent(candidates[0]).path : nil
+    }
+
+    /// Absolute URL of the desktop app: a user-installed copy resolved by
+    /// bundle id is now primary, with older staged copies kept as fallback.
+    func installedGUIAppURL(for app: CraftApp) -> URL? {
         if let system = NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.bundleID) {
             return system
+        }
+        let dir = installDir(for: app)
+        let contents = (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
+        if let staged = contents.first(where: { $0.pathExtension == "app" }) {
+            return staged
         }
         if let name = CraftAppCatalog.versions[app.id]?.guiApp,
            let payload = CraftAppCatalog.bundlePayloadURL {
@@ -137,9 +163,16 @@ final class CraftAppInstallService: @unchecked Sendable {
         return nil
     }
 
-    /// True when this app is usable right now (GUI and/or CLI present).
+    /// True only when the user installed the official app on this Mac. Old
+    /// SwiftMaestro-staged copies no longer count: bundling was removed, so
+    /// they are leftovers and must not appear as installed/managed apps.
     func isInstalled(_ app: CraftApp) -> Bool {
-        installedGUIAppURL(for: app) != nil || installedCLIPath(for: app) != nil
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.bundleID),
+              fm.fileExists(atPath: url.path) else { return false }
+        // LaunchServices keeps registrations for deleted/staged copies. Only a
+        // real /Applications install counts as installed for the Apps panel.
+        let path = url.standardizedFileURL.path
+        return path.hasPrefix("/Applications/")
     }
 
     // MARK: - MCP registration
@@ -152,69 +185,60 @@ final class CraftAppInstallService: @unchecked Sendable {
     /// payload version changes (an update intentionally re-registers).
     func registerMCPEntriesIfNeeded() async {
         let apps = CraftAppCatalog.apps
-        guard !apps.isEmpty, hasPayload else { return }
+        guard !apps.isEmpty else { return }
 
         var entries = SwiftMaestroSettingsStore.loadMCPServers()
-        let existingNames = Set(entries.map(\.name))
         var registered = registeredVersions()
         var changed = false
 
         for app in apps {
-            let expectedVersion = CraftAppCatalog.versions[app.id]?.version ?? "bundled"
-            guard registered[app.id] != expectedVersion else { continue }
-
-            guard existingNames.contains(app.mcpEntryName) == false else {
-                // Entry exists (user's copy wins) — just record the version so
-                // we don't loop on it every launch.
+            guard let versionInfo = CraftAppCatalog.fetchedVersion(for: app) else { continue }
+            let expectedVersion = versionInfo.version
+            // No early "already registered" skip: the app may have been
+            // installed after the previous launch. Always re-check for a CLI
+            // so MCP tools appear as soon as it is available.
+            guard app.mcpArgs.isEmpty == false, versionInfo.mcpSupported != false else {
+                NSLog("[CraftApp] %@ has no MCP subcommand — skipping registration", app.id)
                 registered[app.id] = expectedVersion
                 changed = true
                 continue
             }
-            guard let cli = installedCLIPath(for: app) else {
-                // Not installed yet (payload fetch/install pending) — leave the
-                // version unrecorded so registration retries next launch.
-                continue
-            }
-            // The fetch script probes `--help` for an `mcp` subcommand; when
-            // it's absent the server would fail its handshake and log noise.
-            // Require POSITIVE confirmation from the probe (== true) plus
-            // manifest args — filmcraft 0.2.1 has no MCP subcommand at all.
-            guard app.mcpArgs.isEmpty == false else {
-                NSLog("[CraftApp] %@ has no manifest MCP args — skipping registration", app.id)
-                registered[app.id] = expectedVersion
-                continue
-            }
-            guard let versionInfo = CraftAppCatalog.versions[app.id] else {
-                // No versions.json entry yet (fetch pending) — leave
-                // unrecorded so registration retries after the next fetch.
-                NSLog("[CraftApp] %@ has no versions.json entry yet — will retry MCP registration after fetch", app.id)
-                continue
-            }
-            guard versionInfo.mcpSupported == true else {
-                NSLog("[CraftApp] %@ has no MCP subcommand — skipping registration", app.id)
-                registered[app.id] = expectedVersion
-                continue
-            }
-
+            // Manual installs are not present at app launch sometimes; leave
+            // the version unrecorded so registration retries on a later launch.
+            guard let cli = installedCLIPath(for: app) else { continue }
+            let workingDir = URL(fileURLWithPath: cli).deletingLastPathComponent().path
             let notes = "\(app.name) by the ArtCraft team — \(app.summary). "
-                + "Bundled CLI: \(URL(fileURLWithPath: cli).lastPathComponent). "
+                + "CLI: \(URL(fileURLWithPath: cli).lastPathComponent). "
                 + "Attribution: getartcraft.com"
-            entries.append(MCPServerEntry(
-                name: app.mcpEntryName,
-                command: cli,
-                scriptPath: "",
-                env: "",
-                workingDir: installDir(for: app).path,
-                timeout: 30,
-                enabled: app.enabledByDefault,
-                args: app.mcpArgs,
-                advertise: app.advertise,
-                notes: notes
-            ))
-            NSLog("[CraftApp] Registered MCP server %@ (advertise: %@)",
-                  app.mcpEntryName, app.advertise ? "yes" : "no")
+
+            if let index = entries.firstIndex(where: { $0.name == app.mcpEntryName }) {
+                // Keep the user's enabled/advertise choices; only repair paths
+                // when an app was installed or updated.
+                if entries[index].command != cli || entries[index].workingDir != workingDir {
+                    entries[index].command = cli
+                    entries[index].workingDir = workingDir
+                    entries[index].args = app.mcpArgs
+                    changed = true
+                    NSLog("[CraftApp] Repointed MCP server %@ to installed CLI", app.mcpEntryName)
+                }
+            } else {
+                entries.append(MCPServerEntry(
+                    name: app.mcpEntryName,
+                    command: cli,
+                    scriptPath: "",
+                    env: "",
+                    workingDir: workingDir,
+                    timeout: 30,
+                    enabled: app.enabledByDefault,
+                    args: app.mcpArgs,
+                    advertise: app.advertise,
+                    notes: notes
+                ))
+                NSLog("[CraftApp] Registered MCP server %@ (advertise: %@)",
+                      app.mcpEntryName, app.advertise ? "yes" : "no")
+                changed = true
+            }
             registered[app.id] = expectedVersion
-            changed = true
         }
 
         if changed {

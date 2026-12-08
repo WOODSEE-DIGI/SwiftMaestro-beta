@@ -67,6 +67,11 @@ extension MaestroTools {
                 spec: australianDataToolSpecs[10],
                 category: ToolCategory.osint.rawValue,
                 handler: { call in await auStateMembers(call) }),
+            ToolDefinition(
+                name: "au_lobby_sweep",
+                spec: auLobbySweepSpec,
+                category: ToolCategory.memory.rawValue,
+                handler: { call in await auLobbySweep(call) }),
         ])
     }
 
@@ -703,5 +708,138 @@ extension MaestroTools {
             "fields_created": createdFields,
             "skipped_cells": skippedCells,
         ]
+    }
+
+    // MARK: - Australian political-lobbying sweep
+    //
+    // One call to the public registers and corporate/charity sources most
+    // relevant to the Australian lobbying supply chain. Tool-level fan-out
+    // replaces several model-driven calls and needs no second model.
+
+    private static var auLobbySweepSpec: ToolSpec {
+        rawSpec("au_lobby_sweep",
+            "One-call Australian political-lobbying sweep for a company, "
+            + "co-operative, charity, religious group, political group, or a person "
+            + "in the lobbying supply chain. Queries the federal/SA/QLD lobbyist "
+            + "registers, Wikidata + OpenCorporates (jurisdiction au) and the "
+            + "data.gov.au ASIC/ACNC catalogue in parallel, then records deduplicated "
+            + "source-linked findings. Use public records only; do not target private "
+            + "individuals unconnected to political lobbying.",
+            properties: [
+                "query": ["type": "string", "description": "Name of the organisation or lobbying-linked individual."],
+                "kind": ["type": "string", "description": "'person', 'company' or 'auto' (default)."],
+                "parent_finding_id": ["type": "string", "description": "Source finding id to link results to in the profile graph."],
+            ], required: ["query"])
+    }
+
+    private struct AULobbySweepArgs: Decodable {
+        let query: String?
+        let kind: String?
+        let parent_finding_id: String?
+        let agent_id: String?
+    }
+
+    private static func auLobbySweep(_ call: ToolCall) async -> String {
+        guard let args = decodeArgs(call, as: AULobbySweepArgs.self),
+              let query = args.query?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !query.isEmpty else {
+            return errorJSON("'query' is required")
+        }
+        guard let agentID = args.agent_id, let agentUUID = UUID(uuidString: agentID) else {
+            return errorJSON("agent_id unavailable")
+        }
+        let parentID = args.parent_finding_id.flatMap(UUID.init(uuidString:))
+
+        async let registerEntries = lobbyistEntries(source: "all", query: query, page: 1)
+        async let harvestJSON = MaestroTools.execute(ToolCall(function: .init(
+            name: "entity_harvest",
+            arguments: ["query": query, "kind": args.kind ?? "auto",
+                        "jurisdiction": "au", "auto_record": false, "agent_id": agentID])))
+        async let asicDatasets = MaestroTools.execute(ToolCall(function: .init(
+            name: "ckan_search", arguments: ["query": "ASIC", "rows": 5])))
+        async let acncDatasets = MaestroTools.execute(ToolCall(function: .init(
+            name: "ckan_search", arguments: ["query": "ACNC", "rows": 5])))
+
+        let entries = await registerEntries
+        let harvest = await harvestJSON
+        let asic = await asicDatasets
+        let acnc = await acncDatasets
+
+        var findings: [OSINTProfileFinding] = []
+        var seen = Set<String>()
+        for entry in entries {
+            let labelRole = entry.role.isEmpty ? "" : " (\(entry.role))"
+            let finding = OSINTProfileFinding(
+                entityType: entry.organisation.isEmpty ? .name : .organization,
+                value: entry.organisation.isEmpty ? entry.name : entry.organisation,
+                label: "\(entry.source) lobbyist register — \(entry.name)\(labelRole)",
+                source: "lobbyist:\(entry.source)",
+                sourceURL: entry.url,
+                confidence: .high,
+                verificationStatus: .unverified,
+                notes: [entry.role, entry.abn, entry.registered, entry.status]
+                    .filter { !$0.isEmpty }.joined(separator: " · "),
+                relatedFindingIDs: parentID.map { [$0] } ?? []
+            )
+            let key = "\(finding.source)|\(finding.value.lowercased())"
+            if seen.insert(key).inserted { findings.append(finding) }
+        }
+
+        // entity_harvest ran with auto_record=false so results can be linked to
+        // the source finding in the profile graph.
+        let harvestDict = auSweepJSON(harvest)
+        if let rawFindings = harvestDict["findings"] as? [[String: Any]] {
+            for raw in rawFindings {
+                guard let finding = auSweepFinding(from: raw, parentID: parentID) else { continue }
+                let key = "\(finding.source)|\(finding.value.lowercased())"
+                if seen.insert(key).inserted { findings.append(finding) }
+            }
+        }
+        await ExternalOSINTToolService.shared.record(findings: findings, forAgent: agentUUID)
+
+        return jsonString([
+            "query": query,
+            "register_entries": entries.count,
+            "entity_harvest_success": harvestDict["success"] as? Bool ?? false,
+            "entity_summaries": harvestDict["entities"] as? [Any] ?? [],
+            "datasets": [
+                "asic": auSweepDatasetTitles(asic),
+                "acnc": auSweepDatasetTitles(acnc),
+            ],
+            "profile_count": findings.count,
+            "findings": findings.map(findingDict),
+            "note": "Australian public-register sweep. Follow lobbyist clients and "
+                + "officers, then harvest each organisation and repeat. Never target "
+                + "private individuals unconnected to the lobbying supply chain.",
+        ])
+    }
+
+    private static func auSweepJSON(_ json: String) -> [String: Any] {
+        guard let data = json.data(using: .utf8),
+              let object = try? JSONSerialization.jsonObject(with: data),
+              let dict = object as? [String: Any] else { return [:] }
+        return dict
+    }
+
+    private static func auSweepDatasetTitles(_ json: String) -> [String] {
+        let datasets = auSweepJSON(json)["datasets"] as? [[String: Any]] ?? []
+        return datasets.compactMap { $0["title"] as? String }
+    }
+
+    private static func auSweepFinding(
+        from raw: [String: Any], parentID: UUID?
+    ) -> OSINTProfileFinding? {
+        guard let value = raw["value"] as? String, !value.isEmpty else { return nil }
+        return OSINTProfileFinding(
+            entityType: OSINTEntityType(rawValue: raw["entity_type"] as? String ?? "") ?? .organization,
+            value: value,
+            label: raw["label"] as? String,
+            source: raw["source"] as? String ?? "entity_harvest",
+            sourceURL: raw["source_url"] as? String,
+            confidence: OSINTConfidence(rawValue: raw["confidence"] as? String ?? "") ?? .medium,
+            verificationStatus: .unverified,
+            notes: raw["notes"] as? String,
+            relatedFindingIDs: parentID.map { [$0] } ?? []
+        )
     }
 }

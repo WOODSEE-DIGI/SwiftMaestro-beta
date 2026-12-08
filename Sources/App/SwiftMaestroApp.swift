@@ -232,9 +232,12 @@ struct SwiftMaestroApp: App {
         // Register the global push-to-talk hotkey if the user has configured one.
         // Stream Deck can be programmed to send this key; holding it starts
         // WhisperKit recording, releasing it stops and (with auto-send) submits.
+        // Do NOT touch the @State here: SwiftUI has not installed it on a View
+        // during App.init(), so reading it creates a throwaway WhisperKitService.
+        let whisper = WhisperKitService.shared
         GlobalHotkeyManager.shared.register(
-            keyCode: whisperService.pushToTalkKeyCode,
-            service: whisperService
+            keyCode: whisper.pushToTalkKeyCode,
+            service: whisper
         )
     }
     @State private var visionProxyService = VisionProxyService.shared
@@ -520,6 +523,8 @@ private struct PanelCommands: Commands {
                 FloatingWindowFrameStore.shared.resetAll()
             }
 
+            displayMoveMenu
+
             Divider()
         }
 
@@ -529,6 +534,23 @@ private struct PanelCommands: Commands {
         CommandGroup(after: .help) {
             Button("Send Diagnostic Report…") {
                 NotificationCenter.default.post(name: .openDiagnosticReport, object: nil)
+            }
+        }
+    }
+
+    // MARK: Move all windows submenu
+
+    /// macOS's built-in move acts on the key window only, leaving floating
+    /// panels behind. This moves the whole SwiftMaestro window set in one go.
+    @ViewBuilder
+    private var displayMoveMenu: some View {
+        Menu("Move All SwiftMaestro Windows to Display") {
+            ForEach(WindowDisplayMover.displays) { display in
+                Button {
+                    WindowDisplayMover.moveAll(to: display.screen)
+                } label: {
+                    Text(display.name)
+                }
             }
         }
     }

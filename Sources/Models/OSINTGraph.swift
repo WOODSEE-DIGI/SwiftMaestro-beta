@@ -46,6 +46,7 @@ enum OSINTGraphBuilder {
         var nodes: [OSINTGraphNode] = []
         var edges: [OSINTGraphEdge] = []
         var valueToNodeIDs: [String: [UUID]] = [:]
+        var findingIDToNodeID: [UUID: UUID] = [:]
 
         for profile in profiles {
             let profileNode = OSINTGraphNode(
@@ -72,6 +73,7 @@ enum OSINTGraphBuilder {
                     position: CGPoint(x: Double.random(in: -50...50), y: Double.random(in: -50...50))
                 )
                 nodes.append(node)
+                findingIDToNodeID[finding.id] = node.id
 
                 // Profile -> finding ownership edge.
                 edges.append(OSINTGraphEdge(
@@ -123,6 +125,31 @@ enum OSINTGraphBuilder {
                         label: "same domain",
                         strength: 0.5
                     ))
+                }
+            }
+        }
+
+        // Explicit relations recorded during profile expansion (e.g. a linked
+        // account found on the source profile) take priority over the heuristic
+        // value/domain links above.
+        for profile in profiles {
+            for finding in profile.findings {
+                guard let source = findingIDToNodeID[finding.id] else { continue }
+                for relatedID in finding.relatedFindingIDs {
+                    guard let target = findingIDToNodeID[relatedID], source != target else { continue }
+                    let duplicate = edges.contains { edge in
+                        (edge.source == source && edge.target == target)
+                            || (edge.source == target && edge.target == source)
+                    }
+                    if !duplicate {
+                        edges.append(OSINTGraphEdge(
+                            id: UUID(),
+                            source: source,
+                            target: target,
+                            label: "linked profile",
+                            strength: 0.8
+                        ))
+                    }
                 }
             }
         }

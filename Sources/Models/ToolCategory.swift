@@ -377,6 +377,7 @@ enum ToolCategory: String, CaseIterable, Identifiable, Codable, Hashable {
                 "tvfy_division_votes", "au_import_members",
                 "lobbyist_search", "lobbyist_import_maestrodb", "au_state_members",
                 "lobbyist_hil_scan", "state_votes_hil",
+                "au_lobby_seed_import_maestrodb", "au_lobby_seed_build_clean_view",
             ]
         case .browser:
             return [

@@ -169,27 +169,6 @@ targets:
         basedOnDependencyAnalysis: false
         outputFiles:
           - $(BUILT_PRODUCTS_DIR)/$(PRODUCT_NAME).app/Contents/Resources/mcp-servers
-      - name: Bundle Craft Apps
-        script: |
-          # Copy the ArtCraft Crafting App payloads (CLI binaries + desktop
-          # apps + their legal/ notices, downloaded and two-stage scanned by
-          # scripts/fetch-craft-apps.sh) into the app bundle. They live
-          # outside Sources/ to keep the large binaries out of the xcodegen
-          # source scan. The authored manifest (craft-apps-manifest.json)
-          # ships separately via the Sources/Resources glob.
-          SRC="${SRCROOT}/BundledCraftApps"
-          DST="${BUILT_PRODUCTS_DIR}/${PRODUCT_NAME}.app/Contents/Resources/craft-apps"
-          if [ -d "$SRC" ]; then
-            mkdir -p "$DST"
-            rsync -a --delete "$SRC/" "$DST/"
-            echo "Bundled Craft Apps: $SRC -> $DST"
-          else
-            echo "No BundledCraftApps payload at $SRC (run scripts/fetch-craft-apps.sh; skipping)"
-          fi
-        shell: /bin/bash
-        basedOnDependencyAnalysis: false
-        outputFiles:
-          - $(BUILT_PRODUCTS_DIR)/$(PRODUCT_NAME).app/Contents/Resources/craft-apps
       - name: Bundle FFmpeg
         script: |
           # Copy bundled FFmpeg binaries into the app bundle's Resources directory.

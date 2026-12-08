@@ -62,7 +62,10 @@ extension MaestroTools {
                 + "tell the user to check a website themselves. Immediately use fetch_url on a "
                 + "known-good URL (e.g. bom.gov.au for Australian weather, nhc.noaa.gov for "
                 + "hurricanes, official sources) or use browser_open + browser_read to navigate "
-                + "to the relevant site and read it directly.",
+                + "to the relevant site and read it directly. "
+                + "DO NOT SEARCH when the user has already given you an exact platform + handle "
+                + "(e.g. 'YouTube user @lynch_horror'); use open_platform_profile to load that "
+                + "profile directly — searching wastes minutes and finds lookalike accounts.",
                 properties: [
                     "query": ["type": "string", "description": "Search query string"],
                     "max_results": ["type": "integer", "description": "Max results to return (default 5, max 10)"],

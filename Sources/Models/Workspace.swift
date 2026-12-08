@@ -507,13 +507,11 @@ final class WorkspaceStore {
         if let saved = agent.enabledToolCategories {
             let valid = Set(saved.compactMap { ToolCategory(rawValue: $0) })
             if !valid.isEmpty {
-                // If a category baseline exists (e.g. .coding → 11 tools), narrow
-                // the saved set to only categories the agent actually needs. This
-                // prevents legacy migrations from keeping all 28 categories / 177
-                // tools loaded for a coding agent that only needs 11.
-                if let baseline, valid.count > baseline.count {
-                    return valid.intersection(baseline)
-                }
+                // An explicit saved set is authoritative: the user toggled those
+                // categories on. Intersecting against the category baseline here
+                // silently removed anything added via the chat toolbar (e.g.
+                // Database for an OSINT agent), so the toggle appeared to do
+                // nothing. Baseline is only the fallback when nothing is saved.
                 return valid
             }
         }
@@ -533,20 +531,15 @@ final class WorkspaceStore {
     func migrateEnabledToolCategories() {
         var changed = false
         for i in agents.indices {
-            let kind = agents[i].kind
-            let saved = Set(agents[i].enabledToolCategories?.compactMap { ToolCategory(rawValue: $0) } ?? [])
-            // If nothing is saved, the defaults will already provide the right baseline.
-            // If a saved set exists, NARROW it to the agent's baseline — the old
-            // code unioned baseline into saved which only ever grew the set; agents
-            // that started with all 28 categories stayed at 28 forever.
-            let baseline = agents[i].category?.defaultToolCategories
-                ?? Set(ToolCategory.defaultEnabled(for: kind))
-            if !saved.isEmpty {
-                let narrowed = saved.intersection(baseline)
-                if narrowed != saved {
-                    agents[i].enabledToolCategories = Array(narrowed.map(\.rawValue))
-                    changed = true
-                }
+            guard let raw = agents[i].enabledToolCategories else { continue }
+            // Only drop unknown raw values. Do NOT narrow a valid saved set to
+            // the category baseline: that silently undid categories the user
+            // explicitly enabled in the chat toolbar on the next launch.
+            let valid = raw.compactMap { ToolCategory(rawValue: $0) }
+            let validRaw = Set(valid.map(\.rawValue))
+            if validRaw != Set(raw) {
+                agents[i].enabledToolCategories = Array(validRaw)
+                changed = true
             }
         }
         if changed {

@@ -2241,6 +2241,7 @@ final class AgentExecutor: Sendable {
         "add_profile_finding", "read_profile", "update_finding_status",
         "create_osint_profile", "switch_osint_profile", "list_osint_profiles",
         "rename_osint_profile", "delete_osint_profile",
+        "open_platform_profile", "map_profile_references",
         "create_plan", "edit_plan", "read_plans", "read_plan",
         // Native external OSINT tools: they record findings to the per-agent
         // profile store, so they need the caller's agent_id.
@@ -2250,7 +2251,8 @@ final class AgentExecutor: Sendable {
         "nexfil_lookup", "marple_lookup", "prot1ntelligence_lookup",
         "slash_lookup", "torbot_lookup", "crosslinked_lookup", "sublist3r_lookup",
         "sherlock_lookup", "holehe_lookup", "pymeta_lookup",
-        "entity_harvest",
+        "entity_harvest", "osint_handle_sweep", "au_lobby_sweep",
+        "osint_domain_sweep", "osint_email_sweep", "au_lobby_seed_lookup",
         // Messaging: agent_id identifies the sender / the inbox owner.
         "send_agent_message", "read_agent_messages",
         // Bus: agent_id identifies the publisher/subscriber/replier.
@@ -2319,7 +2321,7 @@ final class AgentExecutor: Sendable {
         // Resolve target + assemble its prompt on the MainActor. Include the
         // target agent's effective model so the category prompt can be tailored
         // to the model's capacity (e.g., small MoE vs large dense).
-        let prep: (AgentRecord, String, [Message], String?, String?)? = await MainActor.run {
+        let prep: (AgentRecord, String, [Message], String?, String?, UInt64)? = await MainActor.run {
             guard let ws = MaestroTools.workspace else { return nil }
             let target: AgentRecord?
             if let p = projectName, !p.trimmingCharacters(in: .whitespaces).isEmpty {
@@ -2350,9 +2352,10 @@ final class AgentExecutor: Sendable {
                     modelDescription: targetModelDesc,
                     modelID: targetModelID)]
             msgs.append(Message(role: .user, content: trimmedTask, timestamp: Date()))
-            return (target, proj, msgs, targetWD, targetModelID)
+            let epoch = ChatViewModelCache.shared.currentHistoryEpoch(for: target.id)
+            return (target, proj, msgs, targetWD, targetModelID, epoch)
         }
-        guard let (target, proj, messages, effectiveWD, _) = prep else {
+        guard let (target, proj, messages, effectiveWD, _, historyEpoch) = prep else {
             // List available agents so the model can correct itself.
             let available = await MainActor.run {
                 guard let ws = MaestroTools.workspace else { return "none" }
@@ -2489,6 +2492,15 @@ final class AgentExecutor: Sendable {
                 error: "agent finished without a text answer")
         }
 
+        // The investigator may have pressed Clear Chat while this run was in
+        // flight. A stale snapshot must NOT be written back over a cleared chat.
+        let historyStillCurrent = await MainActor.run {
+            ChatViewModelCache.shared.currentHistoryEpoch(for: target.id) == historyEpoch
+        }
+        guard historyStillCurrent else {
+            NSLog("[DELEGATE] skipping history save for \(target.name) — chat was cleared during run")
+            return DelegateResult(project: proj, agent: target.name, answer: answer, error: nil)
+        }
         // Persist the delegated exchange to the target agent's own history
         // and update the in-memory ChatViewModel so the UI reflects it.
         let completedAt = Date()
@@ -2514,6 +2526,9 @@ final class AgentExecutor: Sendable {
         target: AgentRecord, proj: String, messages: [Message], task: String,
         mcp: MCPClientService?, workingDirectory: String?
     ) async -> DelegateResult {
+        let historyEpoch = await MainActor.run {
+            ChatViewModelCache.shared.currentHistoryEpoch(for: target.id)
+        }
         let enabledCategories = await MainActor.run {
             MaestroTools.workspace?.effectiveToolCategories(for: target.id)
         }
@@ -2611,6 +2626,13 @@ final class AgentExecutor: Sendable {
         guard !answer.isEmpty else {
             return DelegateResult(project: proj, agent: target.name, answer: nil,
                 error: "agent finished without a text answer")
+        }
+        let historyStillCurrent = await MainActor.run {
+            ChatViewModelCache.shared.currentHistoryEpoch(for: target.id) == historyEpoch
+        }
+        guard historyStillCurrent else {
+            NSLog("[DELEGATE] skipping resolved-history save for \(target.name) — chat was cleared during run")
+            return DelegateResult(project: proj, agent: target.name, answer: answer, error: nil)
         }
         let completedAt = Date()
         await MainActor.run {

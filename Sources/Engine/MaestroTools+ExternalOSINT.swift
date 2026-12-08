@@ -104,6 +104,11 @@ extension MaestroTools {
                 spec: externalOSINTToolSpecs[17],
                 category: ToolCategory.osint.rawValue,
                 handler: { call in await pymetaLookup(call) }),
+            ToolDefinition(
+                name: "osint_handle_sweep",
+                spec: handleSweepSpec,
+                category: ToolCategory.memory.rawValue,
+                handler: { call in await osintHandleSweep(call) }),
         ])
     }
 
@@ -414,6 +419,10 @@ extension MaestroTools {
     // MARK: - Blackbird
 
     private static func blackbirdLookup(_ call: ToolCall) async -> String {
+        await blackbirdLookup(call, autoRecord: true)
+    }
+
+    private static func blackbirdLookup(_ call: ToolCall, autoRecord: Bool) async -> String {
         guard let args = decodeArgs(call, as: BlackbirdLookupArgs.self) else {
             return errorJSON("could not parse arguments")
         }
@@ -460,7 +469,7 @@ extension MaestroTools {
             }
 
             let findings = parseBlackbirdResults(repoDir: repoDir, query: username ?? email ?? "")
-            if config.autoRecordFindings {
+            if config.autoRecordFindings && autoRecord {
                 await service.record(findings: findings, forAgent: agentUUID)
             }
 
@@ -968,6 +977,10 @@ extension MaestroTools {
     // MARK: - Social Analyzer
 
     private static func socialAnalyzerLookup(_ call: ToolCall) async -> String {
+        await socialAnalyzerLookup(call, autoRecord: true)
+    }
+
+    private static func socialAnalyzerLookup(_ call: ToolCall, autoRecord: Bool) async -> String {
         guard let args = decodeArgs(call, as: SocialAnalyzerLookupArgs.self),
               let username = args.username?.trimmingCharacters(in: .whitespacesAndNewlines), !username.isEmpty else {
             return errorJSON("'username' is required")
@@ -997,7 +1010,7 @@ extension MaestroTools {
             )
 
             let findings = parseSocialAnalyzerResults(stdout: result.stdout, username: username)
-            if config.autoRecordFindings {
+            if config.autoRecordFindings && autoRecord {
                 await service.record(findings: findings, forAgent: agentUUID)
             }
 
@@ -1322,6 +1335,10 @@ extension MaestroTools {
     // MARK: - NExfil
 
     private static func nexfilLookup(_ call: ToolCall) async -> String {
+        await nexfilLookup(call, autoRecord: true)
+    }
+
+    private static func nexfilLookup(_ call: ToolCall, autoRecord: Bool) async -> String {
         guard let args = decodeArgs(call, as: NexfilLookupArgs.self),
               let username = args.username?.trimmingCharacters(in: .whitespacesAndNewlines), !username.isEmpty else {
             return errorJSON("'username' is required")
@@ -1345,7 +1362,7 @@ extension MaestroTools {
             )
 
             let findings = parseNexfilResults(stdout: result.stdout, username: username)
-            if config.autoRecordFindings {
+            if config.autoRecordFindings && autoRecord {
                 await service.record(findings: findings, forAgent: agentUUID)
             }
 
@@ -2037,6 +2054,10 @@ extension MaestroTools {
     // MARK: - Sherlock
 
     private static func sherlockLookup(_ call: ToolCall) async -> String {
+        await sherlockLookup(call, autoRecord: true)
+    }
+
+    private static func sherlockLookup(_ call: ToolCall, autoRecord: Bool) async -> String {
         guard let args = decodeArgs(call, as: SherlockLookupArgs.self),
               let username = args.username?.trimmingCharacters(in: .whitespacesAndNewlines), !username.isEmpty else {
             return errorJSON("'username' is required")
@@ -2066,7 +2087,7 @@ extension MaestroTools {
             )
 
             let findings = parseSherlockResults(stdout: result.stdout, username: username)
-            if config.autoRecordFindings {
+            if config.autoRecordFindings && autoRecord {
                 await service.record(findings: findings, forAgent: agentUUID)
             }
 
@@ -2336,6 +2357,150 @@ extension MaestroTools {
         }
 
         return findings
+    }
+
+    // MARK: - Handle sweep
+    //
+    // One call fans an exact handle out to the installed username engines,
+    // deduplicates their confirmed profiles, records them once and returns a
+    // compact result. This replaces 4-6 model-driven tool calls that small
+    // models routinely skip or repeat.
+
+    private static var handleSweepSpec: ToolSpec {
+        rawSpec("osint_handle_sweep",
+            "Cross-platform username sweep. Call this ONCE with an exact handle "
+            + "whenever you know a username — even if a profile page yielded no useful "
+            + "links. It runs blackbird, nexfil, social-analyzer and sherlock in parallel, "
+            + "deduplicates the confirmed profile URLs, records them in the OSINT profile "
+            + "linked to the source account, and returns the per-source status. Copy the "
+            + "handle verbatim: @lynch_horror and @lynchhorror are DIFFERENT accounts. "
+            + "Only escalate to individual slow lookups if a source reports timed_out.",
+            properties: [
+                "username": ["type": "string", "description": "Exact username/handle, with or without a leading @. Never normalise it."],
+                "site": ["type": "string", "description": "Optional platform to restrict Sherlock to, e.g. 'instagram' or 'github'."],
+                "parent_finding_id": ["type": "string", "description": "Optional source account finding id; new profiles are linked to it in the graph."],
+            ], required: ["username"])
+    }
+
+    private struct HandleSweepArgs: Decodable {
+        let username: String?
+        let site: String?
+        let parent_finding_id: String?
+        let agent_id: String?
+    }
+
+    private static func osintHandleSweep(_ call: ToolCall) async -> String {
+        guard let args = decodeArgs(call, as: HandleSweepArgs.self),
+              let rawUsername = args.username?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !rawUsername.isEmpty else {
+            return errorJSON("'username' is required")
+        }
+        guard let agentID = args.agent_id, let agentUUID = UUID(uuidString: agentID) else {
+            return errorJSON("agent_id unavailable")
+        }
+        let handle = rawUsername.hasPrefix("@") ? String(rawUsername.dropFirst()) : rawUsername
+        guard !handle.isEmpty else { return errorJSON("'username' is required") }
+        let site = args.site?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let parentID = args.parent_finding_id.flatMap(UUID.init(uuidString:))
+
+        // Auto-record is suppressed inside the individual lookups so the sweep
+        // can deduplicate across engines before writing anything to the profile.
+        async let blackbird = runSweepLookup(name: "blackbird_lookup", arguments: [
+            "username": handle, "agent_id": agentID])
+        async let nexfil = runSweepLookup(name: "nexfil_lookup", arguments: [
+            "username": handle, "agent_id": agentID, "timeout": 10])
+        async let social = runSweepLookup(name: "social_analyzer_lookup", arguments: [
+            "username": handle, "agent_id": agentID, "timeout": 45])
+        var sherlockArguments: [String: any Sendable] = [
+            "username": handle, "agent_id": agentID, "timeout": 10
+        ]
+        if let site { sherlockArguments["site"] = site }
+        async let sherlock = runSweepLookup(name: "sherlock_lookup", arguments: sherlockArguments)
+        let responses = await [blackbird, nexfil, social, sherlock]
+        let engines = ["blackbird", "nexfil", "social-analyzer", "sherlock"]
+
+        var deduped: [OSINTProfileFinding] = []
+        var seen = Set<String>()
+        var sourceStatus: [[String: Any]] = []
+
+        for (engine, response) in zip(engines, responses) {
+            let payload = sweepJSONDictionary(response)
+            let succeeded = payload["success"] as? Bool ?? false
+            let timedOut = payload["timed_out"] as? Bool ?? false
+            let rawFindings = payload["findings"] as? [[String: Any]] ?? []
+            sourceStatus.append([
+                "source": engine,
+                "success": succeeded,
+                "timed_out": timedOut,
+                "raw_count": rawFindings.count,
+            ])
+
+            for raw in rawFindings {
+                guard let value = raw["value"] as? String, !value.isEmpty else { continue }
+                let key = sweepIdentityKey(value)
+                guard !key.isEmpty, seen.insert(key).inserted else { continue }
+                let finding = OSINTProfileFinding(
+                    entityType: OSINTEntityType(rawValue: raw["entity_type"] as? String ?? "") ?? .account,
+                    value: value,
+                    label: raw["label"] as? String,
+                    source: engine,
+                    sourceURL: raw["source_url"] as? String ?? value,
+                    confidence: OSINTConfidence(rawValue: raw["confidence"] as? String ?? "") ?? .medium,
+                    verificationStatus: .unverified,
+                    notes: "Cross-platform sweep of \(handle) via \(engine).",
+                    relatedFindingIDs: parentID.map { [$0] } ?? []
+                )
+                deduped.append(finding)
+            }
+        }
+        await ExternalOSINTToolService.shared.record(findings: deduped, forAgent: agentUUID)
+
+        return jsonString([
+            "handle": handle,
+            "site": site as Any,
+            "sources": sourceStatus,
+            "profile_count": deduped.count,
+            "profiles": deduped.map(findingDict),
+            "findings_recorded": deduped.count,
+            "note": "Build on these confirmed profiles: open each platform profile with "
+                + "open_platform_profile and repeat the mapping loop. A timed_out source "
+                + "means partial coverage, NOT that the handle is absent.",
+        ])
+    }
+
+    private static func runSweepLookup(name: String, arguments: [String: any Sendable]) async -> String {
+        let call = ToolCall(function: .init(name: name, arguments: arguments))
+        switch name {
+        case "blackbird_lookup": return await blackbirdLookup(call, autoRecord: false)
+        case "nexfil_lookup": return await nexfilLookup(call, autoRecord: false)
+        case "social_analyzer_lookup": return await socialAnalyzerLookup(call, autoRecord: false)
+        case "sherlock_lookup": return await sherlockLookup(call, autoRecord: false)
+        default: return errorJSON("unknown sweep engine: \(name)")
+        }
+    }
+
+    private static func sweepJSONDictionary(_ json: String) -> [String: Any] {
+        guard let data = json.data(using: .utf8),
+              let object = try? JSONSerialization.jsonObject(with: data),
+              let dict = object as? [String: Any] else { return [:] }
+        return dict
+    }
+
+    /// Canonical identity key so the same profile found by two engines is only
+    /// recorded once (trailing slash, www, scheme case and fragments ignored).
+    private static func sweepIdentityKey(_ value: String) -> String {
+        var cleaned = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let url = URL(string: cleaned), let host = url.host {
+            let bareHost = host.lowercased().hasPrefix("www.")
+                ? String(host.lowercased().dropFirst(4)) : host.lowercased()
+            var path = url.path
+            while path.hasSuffix("/") { path.removeLast() }
+            cleaned = bareHost + path
+        } else {
+            cleaned = cleaned.lowercased()
+            while cleaned.hasSuffix("/") { cleaned.removeLast() }
+        }
+        return cleaned
     }
 
     // MARK: - Helpers

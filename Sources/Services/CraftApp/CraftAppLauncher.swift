@@ -154,10 +154,9 @@ final class CraftAppLauncher {
         presentAlert(
             title: String(localized: "\(app.name) is not installed"),
             message: String(localized: """
-            Its payload hasn't been fetched yet. Run scripts/fetch-craft-apps.sh \
-            in the SwiftMaestro repo (downloads the official release, verifies \
-            SHA-256 + code signature, and bundles it on the next build), or \
-            install \(app.name) from \(app.repo) yourself.
+            Install \(app.name) from the ArtCraft Launcher or from \
+            https://getartcraft.com, then reopen this panel. SwiftMaestro will \
+            find it automatically and connect its MCP tools.
             """))
     }
 

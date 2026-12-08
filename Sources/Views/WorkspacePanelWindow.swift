@@ -191,8 +191,15 @@ struct WorkspacePanelWindowView: View {
     @ViewBuilder
     private func headerControls(compact: Bool) -> some View {
         HStack(spacing: 6) {
-            if case .agentChat(let id) = target.kind {
-                ChatPanelHeaderToolbar(agentID: id)
+            if case .agentChat(let id) = target.kind,
+               let agent = workspace.agent(id: id) {
+                // Resolve the SAME cached VM the embedded ChatView uses. A
+                // startup-restored window carries a persisted agent UUID; the
+                // toolbar must not clear a different instance.
+                ChatPanelHeaderToolbar(
+                    agentID: id,
+                    chatViewModel: ChatViewModelCache.shared.viewModel(
+                        for: agent, projectName: workspace.projectName(for: agent)))
             }
 
             if target.kind == .appLauncher {

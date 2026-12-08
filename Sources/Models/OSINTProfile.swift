@@ -89,10 +89,57 @@ enum OSINTVerificationStatus: String, Codable, CaseIterable, Sendable {
     }
 }
 
+// MARK: - Subject kind
+
+/// The kind of subject a profile describes. Profiles start generic so the
+/// investigator can fill in whatever they already know; the type only steers
+/// defaults and prompt context, it never restricts which facts can be added.
+enum OSINTSubjectKind: String, Codable, CaseIterable, Sendable {
+    case unspecified
+    case person
+    case organization
+    case company
+    case cooperative
+    case charity
+    case religiousGroup
+    case politicalGroup
+
+    var displayName: String {
+        switch self {
+        case .unspecified: return "General"
+        case .person: return "Person"
+        case .organization: return "Organisation"
+        case .company: return "Company"
+        case .cooperative: return "Co-operative"
+        case .charity: return "Charity"
+        case .religiousGroup: return "Religious group"
+        case .politicalGroup: return "Political group"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .unspecified: return "questionmark.circle"
+        case .person: return "person.crop.circle"
+        case .organization: return "building.2"
+        case .company: return "building.2"
+        case .cooperative: return "person.3"
+        case .charity: return "heart.circle"
+        case .religiousGroup: return "building.columns"
+        case .politicalGroup: return "flag"
+        }
+    }
+}
+
 // MARK: - Profile Finding
 
 /// One finding in an OSINT subject profile.
 struct OSINTProfileFinding: Codable, Identifiable, Hashable, Sendable {
+    /// Marks a fact typed in by the investigator rather than found by the agent.
+    static let userProvidedSource = "user-provided"
+    /// Marks an account opened at a canonical platform URL built from a handle.
+    static let directURLSource = "direct profile URL"
+
     var id: UUID = UUID()
     /// What kind of information this is.
     var entityType: OSINTEntityType
@@ -167,16 +214,41 @@ struct OSINTProfile: Codable, Identifiable, Sendable, Equatable {
     var id: UUID
     /// Optional subject name — the agent can set this when it identifies the target.
     var subjectName: String?
+    /// Person / organisation / still unspecified. Defaults to generic so a
+    /// blank profile can be used for either kind of subject.
+    var subjectKind: OSINTSubjectKind
     var findings: [OSINTProfileFinding]
     var createdAt: Date
     var updatedAt: Date
 
-    init(id: UUID = UUID(), subjectName: String? = nil, findings: [OSINTProfileFinding] = []) {
+    private enum CodingKeys: String, CodingKey {
+        case id, subjectName, subjectKind, findings, createdAt, updatedAt
+    }
+
+    init(
+        id: UUID = UUID(),
+        subjectName: String? = nil,
+        subjectKind: OSINTSubjectKind = .unspecified,
+        findings: [OSINTProfileFinding] = []
+    ) {
         self.id = id
         self.subjectName = subjectName
+        self.subjectKind = subjectKind
         self.findings = findings
         self.createdAt = Date()
         self.updatedAt = Date()
+    }
+
+    /// Profiles saved before `subjectKind` existed must still load — decoding
+    /// the missing key with a default keeps every existing investigation intact.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        subjectName = try container.decodeIfPresent(String.self, forKey: .subjectName)
+        subjectKind = try container.decodeIfPresent(OSINTSubjectKind.self, forKey: .subjectKind) ?? .unspecified
+        findings = try container.decodeIfPresent([OSINTProfileFinding].self, forKey: .findings) ?? []
+        createdAt = try container.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
+        updatedAt = try container.decodeIfPresent(Date.self, forKey: .updatedAt) ?? Date()
     }
 }
 

@@ -55,15 +55,60 @@ final class OSINTProfileStore {
     /// Create a new profile. If `activate` is true (default), it becomes the
     /// active profile for the agent.
     @discardableResult
-    func createProfile(name: String?, activate: Bool = true, for agentId: UUID) -> OSINTProfile {
+    func createProfile(
+        name: String?,
+        subjectKind: OSINTSubjectKind = .unspecified,
+        activate: Bool = true,
+        for agentId: UUID
+    ) -> OSINTProfile {
         ensureLoaded(for: agentId)
-        let profile = OSINTProfile(subjectName: name?.trimmingCharacters(in: .whitespacesAndNewlines))
+        let profile = OSINTProfile(
+            subjectName: name?.trimmingCharacters(in: .whitespacesAndNewlines),
+            subjectKind: subjectKind
+        )
         profiles[agentId, default: [:]][profile.id] = profile
         if activate || activeProfileIDs[agentId] == nil {
             activeProfileIDs[agentId] = profile.id
         }
         saveAgent(agentId)
         return profile
+    }
+
+    /// Set what kind of subject the active profile describes. Profiles are
+    /// generic by default; this only steers UI defaults and agent context.
+    @discardableResult
+    func setSubjectKind(_ kind: OSINTSubjectKind, for agentId: UUID) -> OSINTProfile {
+        var profile = profile(for: agentId)
+        profile.subjectKind = kind
+        profile.updatedAt = Date()
+        profiles[agentId, default: [:]][profile.id] = profile
+        saveAgent(agentId)
+        return profile
+    }
+
+    /// Record a fact typed in by the investigator. These are trusted seeds:
+    /// the agent sees them as ACCEPTED findings and builds on them.
+    @discardableResult
+    func addUserSeed(
+        entityType: OSINTEntityType,
+        value: String,
+        label: String? = nil,
+        sourceURL: String? = nil,
+        notes: String? = nil,
+        for agentId: UUID
+    ) -> OSINTProfileFinding {
+        let finding = OSINTProfileFinding(
+            entityType: entityType,
+            value: value,
+            label: label,
+            source: OSINTProfileFinding.userProvidedSource,
+            sourceURL: sourceURL,
+            confidence: .high,
+            verificationStatus: .accepted,
+            notes: notes
+        )
+        addFinding(finding, for: agentId)
+        return finding
     }
 
     /// Activate an existing profile.
@@ -121,6 +166,11 @@ final class OSINTProfileStore {
     @discardableResult
     func addFinding(_ finding: OSINTProfileFinding, for agentId: UUID) -> OSINTProfile {
         var profile = profile(for: agentId)
+        // Several fan-out tools can report the same URL/name. Suppress exact
+        // value+source duplicates so the profile stays reviewable.
+        guard !profile.findings.contains(where: {
+            $0.value == finding.value && $0.source == finding.source
+        }) else { return profile }
         profile.findings.append(finding)
         profile.updatedAt = Date()
         profiles[agentId, default: [:]][profile.id] = profile
@@ -132,7 +182,10 @@ final class OSINTProfileStore {
     @discardableResult
     func addFindings(_ findings: [OSINTProfileFinding], for agentId: UUID) -> OSINTProfile {
         var profile = profile(for: agentId)
-        profile.findings.append(contentsOf: findings)
+        let existing = Set(profile.findings.map { "\($0.source)|\($0.value)" })
+        let newFindings = findings.filter { !existing.contains("\($0.source)|\($0.value)") }
+        guard !newFindings.isEmpty else { return profile }
+        profile.findings.append(contentsOf: newFindings)
         profile.updatedAt = Date()
         profiles[agentId, default: [:]][profile.id] = profile
         saveAgent(agentId)

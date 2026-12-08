@@ -5,6 +5,10 @@ import SwiftUI
 /// so it stays visible when the chat is docked in the workspace grid.
 struct ChatPanelHeaderToolbar: View {
     let agentID: UUID
+    /// The exact view-model the visible ChatView holds. Passing it in prevents
+    /// a restored window (keyed by a persisted agent UUID) from clearing a
+    /// freshly minted cache instance instead of the conversation on screen.
+    var chatViewModel: ChatViewModel? = nil
 
     @Environment(WorkspaceStore.self) private var workspace
     @Environment(AgentMessageStore.self) private var messageStore
@@ -161,12 +165,19 @@ struct ChatPanelHeaderToolbar: View {
         // stayed. Clear by ID instead: drop the cached view-model (the panel
         // re-creates a fresh one on next render) and remove any persisted
         // history file for the same id.
+        ChatViewModelCache.shared.invalidateHistory(for: agentID)
         ChatHistoryStore.clear(agentId: agentID)
-        if let agent = workspace.agent(id: agentID) {
-            let vm = ChatViewModelCache.shared.viewModel(
-                for: agent, projectName: workspace.projectName(for: agent))
-            NSLog("[CLEARCHAT] clearing \(agent.name) (\(agentID)) — \(vm.messages.count) messages before clear")
+        // Prefer the VM supplied by the hosting window — it is the instance
+        // bound to the visible @StateObject, whatever ID the saved tile used.
+        let vm = chatViewModel ?? ChatViewModelCache.shared.existingViewModel(for: agentID)
+        if let vm {
+            NSLog("[CLEARCHAT] clearing \(vm.agent.name) (\(agentID)) — \(vm.messages.count) messages before clear")
             vm.clearChat()
+        } else if let agent = workspace.agent(id: agentID) {
+            let fresh = ChatViewModelCache.shared.viewModel(
+                for: agent, projectName: workspace.projectName(for: agent))
+            NSLog("[CLEARCHAT] clearing cached VM for \(agent.name) (\(agentID)) — \(fresh.messages.count) messages")
+            fresh.clearChat()
         } else {
             NSLog("[CLEARCHAT] agent \(agentID) not found in workspace — cleared history file and dropped cached VM only")
             ChatViewModelCache.shared.drop(agentID)
