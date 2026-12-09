@@ -1,3 +1,24 @@
+# SwiftMaestro 1.0.3
+
+## OSINT & Intelligence
+
+- **Direct profile loading**: a known username + platform now opens the exact canonical profile URL without searching; handles are preserved byte-for-byte.
+- **Deterministic fan-out**: handle, domain, email and Australian-lobbying sweeps run the installed OSINT tools in parallel and deduplicate results.
+- **Relationship mapping**: profile reference links and video activity are separated so linked profiles can be expanded into the graph.
+- **Australian political-lobbying focus**: the OSINT agent targets companies, co-operatives, charities, religious and political groups, and individuals only where they are part of the lobbying supply chain.
+- **Seed index and MaestroDB**: a versioned, checksummed seed index imports public registers into a real MaestroDB base with entities, relations and sources, plus a non-destructive cleaned view.
+
+## Workspace & Agents
+
+- **Move all windows to a display**: Window ▸ Move All SwiftMaestro Windows to Display moves the main window and all floating panels together.
+- **Clear Chat fixes**: in-flight delegations can no longer restore cleared history, and restored chat windows clear the conversation they actually display.
+- **Tool category toggles**: enabled categories are now authoritative, so the Database switch stays on for OSINT agents.
+
+## Apps & Build
+
+- **ArtCraft apps no longer bundled**: future installers drop ~6.5 GB. MCP control stays available for apps installed via ArtCraft, with install links in Settings.
+- **WhisperKit**: fixed an `@State` access during app initialisation.
+
 # SwiftMaestro 1.0.2
 
 ## SwiftWeaver
