@@ -52,7 +52,13 @@ else
     # Remap absolute build paths out of the shipped binary. C/C++ assert
     # macros bake __FILE__ (including the local username's home directory)
     # into the binary otherwise — a PII leak in every public release DMG.
-    PATH_REMAP="-ffile-prefix-map=$BUILD_ROOT/DerivedData/SourcePackages/checkouts/=pkgs/ -ffile-prefix-map=$PWD/=app/"
+    # Xcode tokenizes OTHER_CFLAGS on whitespace. Escape spaces in the source
+    # paths so a repo at ".../Active Work/..." stays ONE -ffile-prefix-map
+    # argument instead of splitting into three invalid arguments.
+    escape_spaces() { printf '%s' "$1" | sed 's/ /\\ /g'; }
+    REMAP_CHECKOUTS="$(escape_spaces "$BUILD_ROOT/DerivedData/SourcePackages/checkouts")"
+    REMAP_SOURCE="$(escape_spaces "$PWD")"
+    PATH_REMAP="-ffile-prefix-map=${REMAP_CHECKOUTS}/=pkgs/ -ffile-prefix-map=${REMAP_SOURCE}/=app/"
     xcodebuild -project "$PROJECT" -scheme "$SCHEME" -configuration "$CONFIG" \
         -destination 'platform=macOS,arch=arm64' \
         -derivedDataPath "$BUILD_ROOT/DerivedData" \
